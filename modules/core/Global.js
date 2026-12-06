@@ -25,11 +25,21 @@ app.addRepository("modules/core/String.js");
 
 
 /**
- * write out a property contained in app.properties
+ * write out a property contained in app.properties, but only if its name
+ * is listed in the comma-separated app property `propertyMacro.allowed`.
+ * Skins can be edited by untrusted users, so only public values must be listed.
  * @param Object containing the name of the property
  */
 function property_macro(param, name) {
-    res.write(getProperty(name || param.name) || String.NULL);
+    name = name || param.name;
+    var allowed = getProperty("propertyMacro.allowed", "")
+        .split(",")
+        .map(function(value) {
+            return value.trim();
+        });
+    if (name && allowed.includes(name)) {
+        res.write(getProperty(name) || String.NULL);
+    }
     return;
 }
 
