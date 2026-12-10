@@ -23,6 +23,7 @@ import helma.util.*;
 import helma.scripting.ScriptingEngine;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.io.UnsupportedEncodingException;
 import java.io.Reader;
 import java.io.InputStreamReader;
@@ -67,6 +68,46 @@ public final class Skin {
     static private final int FAIL_DEFAULT = 0;
     static private final int FAIL_SILENT = 1;
     static private final int FAIL_VERBOSE = 2;
+
+    // macro errors which have been logged already
+    static private final Set<String> loggedMacroErrors = ConcurrentHashMap.newKeySet();
+    // limits memory usage, as the URL depends on the Host header sent by the client
+    static private final int MAX_LOGGED_MACRO_ERRORS = 10000;
+
+    /**
+     * Log a macro error together with the base URL of the current request,
+     * but only once for each combination of the two.
+     */
+    private void logMacroError(String message) {
+        String url = getBaseUrl();
+        if (url != null) {
+            message += " <" + url + ">";
+        }
+        if (loggedMacroErrors.size() >= MAX_LOGGED_MACRO_ERRORS) {
+            loggedMacroErrors.clear();
+        }
+        if (loggedMacroErrors.add(app.getName() + ": " + message)) {
+            app.logError(message);
+        }
+    }
+
+    /**
+     * @return the base URL of the current HTTP request, or null if there is none
+     */
+    private String getBaseUrl() {
+        RequestEvaluator reval = app.getCurrentRequestEvaluator();
+        RequestTrans req = reval == null ? null : reval.getRequest();
+        if (req == null || req.getServletRequest() == null) {
+            return null;
+        }
+        String host = req.getHeader("Host");
+        if (host == null) {
+            return null;
+        }
+        // the scheme of the request is not the public one behind a proxy
+        String scheme = app.getProperty("hrefScheme", req.getServletRequest().getScheme());
+        return scheme + "://" + host.toLowerCase() + "/";
+    }
 
     /**
      * Create a skin without any restrictions on which macros are allowed to be called from it
@@ -597,7 +638,7 @@ public final class Skin {
             }
 
             if (state != PARSE_DONE) {
-                app.logError("Unterminated Macro Tag: " +this);
+                logMacroError("Unterminated Macro Tag: " + this);
             }
 
             return i + 2;
@@ -814,7 +855,7 @@ public final class Skin {
             } catch (MacroException mx) {
                 String msg = mx.getMessage();
                 cx.reval.getResponse().write(" [" + msg + "] ");
-                app.logError(msg);
+                logMacroError(msg);
             } catch (Exception x) {
                 String msg = x.getMessage();
                 if ((msg == null) || (msg.length() < 10)) {
