@@ -328,6 +328,7 @@ public final class RhinoCore implements ScopeProvider {
             }
         });
         type.commitCompilation();
+        type.isReady = true;
     }
 
     /**
@@ -502,11 +503,17 @@ public final class RhinoCore implements ScopeProvider {
         // if type exists and hasn't been evaluated (used) yet, evaluate it now.
         // otherwise, it has already been evaluated for this request by updatePrototypes(),
         // which is called before a request is handled.
-        if ((type != null) && (type.lastUpdate == -1)) {
-            type.frameworkProto.checkForUpdates();
+        if ((type != null) && !type.isReady) {
+            // wait in case another thread is compiling the prototype right now,
+            // since lastUpdate is already set before compilation is finished
+            synchronized (this) {
+                if (type.lastUpdate == -1) {
+                    type.frameworkProto.checkForUpdates();
 
-            if (type.needsUpdate()) {
-                evaluatePrototype(type);
+                    if (type.needsUpdate()) {
+                        evaluatePrototype(type);
+                    }
+                }
             }
         }
 
@@ -967,6 +974,9 @@ public final class RhinoCore implements ScopeProvider {
         // (with lastUpdate == 0) gets evaluated at least once, which is necessary
         // to get the prototype chain set.
         long lastUpdate = -1;
+
+        // set after the first compilation has been completed
+        volatile boolean isReady = false;
 
         // the parent prototype info
         TypeInfo parentType;
