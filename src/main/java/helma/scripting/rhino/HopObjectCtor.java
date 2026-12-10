@@ -121,8 +121,9 @@ public class HopObjectCtor extends FunctionObject {
         if (!initialized && core.isInitialized()) {
             // trigger prototype compilation on static
             // constructor property access
-            initialized = true;
             core.getPrototype(getFunctionName());
+            // only set this after compilation, so other threads don't skip waiting for it
+            initialized = true;
         }
         return super.get(name, start);
     }
