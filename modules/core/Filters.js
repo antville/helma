@@ -74,6 +74,9 @@ function titleize_filter(input) {
  * @param clipping Appended String, default is the empty String
  */
 function truncate_filter(input, param, limit, clipping) {
+   if (typeof console !== "undefined") {
+      console.warn("The truncate filter is deprecated, use the clip filter instead");
+   }
    var limit = param.limit != null ? param.limit : limit;
    var clipping = param.clipping || clipping || "";
    return (input || "").toString().head(limit, clipping);
@@ -199,6 +202,9 @@ function substring_filter(input, param, from, to) {
  * @param format
  */
 function dateFormat_filter(input, param, format) {
+   if (typeof console !== "undefined") {
+      console.warn("The dateFormat filter is deprecated, use the format filter instead");
+   }
    var format = param.format || format;
    if (!input) {
       return;
