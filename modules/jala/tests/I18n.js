@@ -221,25 +221,24 @@ var testReadMoFile = function() {
 };
 
 /**
- * Tests for message macro
+ * Tests for the message macro. The method is called directly, as
+ * applications need not provide it as global macro.
  */
 var testMessageMacro = function() {
-   // singular
-   var skin = createSkin('<% message text="You’ve got one new mail." %>');
-   assertEqual("Du hast eine neue E-Mail.", renderSkinAsString(skin));
+   var macro = function(param) {
+      return jala.i18n.message_macro(param);
+   };
+   var singular = "You’ve got one new mail.";
+   var plural = "You’ve got {0} new mails.";
+   assertEqual("Du hast eine neue E-Mail.", macro({text: singular}));
 
    res.handlers.testHandler = {value: 0};
    // value replacement using testHandler
-   skin = createSkin('<% message text="You’ve got {0} new mails." values="testHandler.value" %>');
-   assertEqual("Du hast 0 neue E-Mails.", renderSkinAsString(skin));
+   assertEqual("You’ve got 0 new mails.",
+         macro({text: plural, values: "testHandler.value"}));
    // plural including replacement using testHandler
    res.handlers.testHandler.value = 23;
-   skin = createSkin('<% message text="You’ve got one new mail." plural="You’ve got {0} new mails." values="testHandler.value" %>');
-   assertEqual("Du hast 23 neue E-Mails.", renderSkinAsString(skin));
-   // using a value of the param object passed to the skin
-   // FIXME: appearently this doesn't work, but why?
-   /*
-   skin = createSkin('<% message text="You’ve got one new mail." plural="You’ve got {0} new mails." values="param.spam" %>');
-   assertEqual("Du hast 45 neue E-Mails.", renderSkinAsString(skin, {spam: 45}));
-   */
+   assertEqual("Du hast 23 neue E-Mails.",
+         macro({text: singular, plural: plural, values: "testHandler.value"}));
+   return;
 };
