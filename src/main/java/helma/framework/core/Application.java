@@ -1662,6 +1662,13 @@ public final class Application implements Runnable {
                     logError("Error in cron job execution: " + x, x);
                 }
 
+                // report macro errors which have happened again
+                try {
+                    Skin.logMacroErrorSummary(this);
+                } catch (Exception x) {
+                    logError("Error in macro error summary: " + x, x);
+                }
+
             } catch (VirtualMachineError error) {
                 logError("Error in scheduler loop: " + error, error);
             }
@@ -1675,6 +1682,7 @@ public final class Application implements Runnable {
             }
         }
 
+        Skin.logMacroErrorSummary(this);
         logEvent("Scheduler for " + name + " exiting");
     }
 
