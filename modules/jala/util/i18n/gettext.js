@@ -85,6 +85,7 @@ function convertSkin(source) {
    };
 
    var quote = function(value) {
+      // the same as jala.I18n.normalizeMessage() does at runtime
       return JSON.stringify(String(value).replace(/\s+/g, " "));
    };
 
@@ -110,9 +111,9 @@ function convertSkin(source) {
          return typeof value === "string" ? value : null;
       };
       var context = param("context");
-      var singular = name === "message" ? param("text") : args[0];
-      var plural = name === "message" ? param("plural") : name === "ngettext" ? args[1] : null;
-      if (/^(gettext|markgettext|ngettext|message)$/.test(name) && typeof singular === "string") {
+      var singular = args[0];
+      var plural = /^(ngettext|markgettext)$/.test(name) ? args[1] : null;
+      if (/^(gettext|markgettext|ngettext)$/.test(name) && typeof singular === "string") {
          var params = [quote(singular)];
          var func = "gettext";
          if (typeof plural === "string") {

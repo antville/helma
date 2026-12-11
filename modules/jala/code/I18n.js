@@ -458,76 +458,79 @@ jala.I18n.prototype.markgettext = function(key) {
 };
 
 /**
- * Returns a translated message. The following macro attributes
- * are accepted:
- * <ul>
- * <li>text: The message to translate (required)</li>
- * <li>plural: The plural form of the message</li>
- * <li>values: A list of replacement values. Use a comma to separate more
- * than one value. Each value is either interpreted as a global property
- * (if it doesn't containg a dot) or as a property name of the given macro
- * handler object (eg. "user.name"). If the value of the property is a
- * HopObject or an Array this macro uses the size() resp. length of the
- * object, otherwise the string representation of the object will be used.</li>
- * </ul>
+ * Reduces any whitespace in a message from a skin to single spaces, so that
+ * messages can span several lines there. The message extractor does the same.
+ * @param {String} text The message as written in the skin
+ * @returns The message ID
+ * @type String
+ */
+jala.I18n.normalizeMessage = function(text) {
+   return String(text).replace(/\s+/g, " ");
+};
+
+/**
+ * Macro version of gettext() and pgettext():
+ * <code>&lt;% gettext "Hello {0}!" &lt;% user.name %&gt; %&gt;</code>
+ * @param {Object} param The macro attributes. Use <code>context</code>
+ * to translate the message in a certain context.
+ * @param {String} key The message to localize, followed by any number
+ * of replacement values
  * @returns The translated message
  * @type String
  * @see #gettext
- * @see #ngettext
+ * @see #pgettext
  */
-jala.I18n.prototype.message_macro = function(param) {
-   if (param.text) {
-      var args = [param.text];
-      if (param.plural) {
-         args[args.length] = param.plural;
-      }
-      if (param.values != null) {
-         var arr = param.values.split(/\s*,\s*/g);
-         // convert replacement values: if the value name doesn't contain
-         // a dot, look for a global property with that name, otherwise
-         // for a property of the specified macro handler object.
-         var propName, dotIdx, handlerName, handler;
-         for (var i=0;i<arr.length;i++) {
-            if ((propName = arr[i]) != null) {
-               var value = null;
-               if ((dotIdx = propName.indexOf(".")) > 0) {
-                  var handlerName = propName.substring(0, dotIdx);
-                  if (handlerName == "request") {
-                     handler = req.data;
-                  } else if (handlerName == "response") {
-                     handler = res.data;
-                  } else if (!(handler = res.handlers[handlerName])) {
-                     continue;
-                  }
-                  propName = propName.substring(dotIdx + 1);
-                  // primitive security: don't allow access to internal properties
-                  // and a property named "password"
-                  if (propName.charAt(0) != "_" && propName.toLowerCase() != "password") {
-                     value = handler[propName];
-                  }
-               } else {
-                  value = global[propName];
-               }
-               if (value != null) {
-                  // if its a HopObject collection or Array, use its size/length
-                  // as value
-                  if (value instanceof HopObject) {
-                     value = value.size();
-                  } else if (value instanceof Array) {
-                     value = value.length;
-                  }
-               }
-               args[args.length] = value;
-            }
-         }
-      }
-      if (param.plural) {
-         return this.ngettext.apply(this, args);
-      } else {
-         return this.gettext.apply(this, args);
-      }
+jala.I18n.prototype.gettext_macro = function(param, key /** [value 0][, value 1][, ...] */) {
+   if (!key) {
+      return;
    }
-   return;
+   var args = [jala.I18n.normalizeMessage(key)].concat(Array.prototype.slice.call(arguments, 2));
+   if (param.context) {
+      return this.pgettext.apply(this, [param.context].concat(args));
+   }
+   return this.gettext.apply(this, args);
+};
+
+/**
+ * Macro version of ngettext() and npgettext():
+ * <code>&lt;% ngettext "{0} file" "{0} files" &lt;% folder.size %&gt; %&gt;</code>
+ * @param {Object} param The macro attributes. Use <code>context</code>
+ * to translate the message in a certain context.
+ * @param {String} singularKey The singular message to localize
+ * @param {String} pluralKey The plural form of the message to localize,
+ * followed by the amount and any number of further replacement values
+ * @returns The translated message
+ * @type String
+ * @see #ngettext
+ * @see #npgettext
+ */
+jala.I18n.prototype.ngettext_macro = function(param, singularKey, pluralKey /** , amount[, value 1][, ...] */) {
+   if (!singularKey || !pluralKey) {
+      return;
+   }
+   var args = [jala.I18n.normalizeMessage(singularKey), jala.I18n.normalizeMessage(pluralKey)]
+         .concat(Array.prototype.slice.call(arguments, 3));
+   if (param.context) {
+      return this.npgettext.apply(this, [param.context].concat(args));
+   }
+   return this.ngettext.apply(this, args);
+};
+
+/**
+ * Macro version of markgettext(): marks a message for extraction and returns
+ * it untranslated. A plural form and a <code>context</code> attribute are
+ * only relevant for the extractor.
+ * @param {Object} param The macro attributes
+ * @param {String} key The message
+ * @returns The message
+ * @type String
+ * @see #markgettext
+ */
+jala.I18n.prototype.markgettext_macro = function(param, key /** [, pluralKey] */) {
+   if (!key) {
+      return;
+   }
+   return this.markgettext(jala.I18n.normalizeMessage(key));
 };
 
 /**
@@ -537,22 +540,7 @@ jala.I18n.prototype.message_macro = function(param) {
  */
 jala.i18n = new jala.I18n();
 
-/**
- * For convenience reasons the public methods and macros are
- * put into global scope too
+/*
+ * Applications which want to call gettext() etc. or use the macros without the
+ * <code>jala.i18n</code> prefix define these functions themselves.
  */
-var gettext = function() {
-   return jala.i18n.gettext.apply(jala.i18n, arguments);
-};
-var ngettext = function() {
-   return jala.i18n.ngettext.apply(jala.i18n, arguments);
-};
-var pgettext = function() {
-   return jala.i18n.pgettext.apply(jala.i18n, arguments);
-};
-var npgettext = function() {
-   return jala.i18n.npgettext.apply(jala.i18n, arguments);
-};
-var markgettext = function() {
-   return jala.i18n.markgettext.apply(jala.i18n, arguments);
-};
