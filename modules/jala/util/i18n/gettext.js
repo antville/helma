@@ -12,6 +12,9 @@
  * Languages are separated by commas. By default, all languages which
  * already have a .mo file are processed.
  *
+ * The address for reporting bugs in messages (`Report-Msgid-Bugs-To`) is
+ * kept from the existing template, and merged from there into .po files.
+ *
  * As xgettext cannot read skins, their gettext macros are converted into
  * JavaScript calls first, keeping file names and line numbers.
  */
@@ -190,11 +193,14 @@ function extract(appDir, template) {
          paths.push(path);
       });
    });
+   var address = template.exists() &&
+         read(template).match(/^"Report-Msgid-Bugs-To: (.*)\\n"$/m);
    var list = new java.io.File(stubs, "files.txt");
    write(list, paths.sort().join("\n") + "\n");
 
    run(["xgettext", "--language=JavaScript", "--from-code=UTF-8", "--add-comments=l10n:",
          "--sort-output", "--package-name=" + appDir.getName(),
+         "--msgid-bugs-address=" + (address ? address[1] : ""),
          // converted skins take precedence over the original ones
          "--directory=" + stubBase.getPath(), "--directory=" + sources[0].getPath(),
          "--files-from=" + list.getPath(), "--output=" + template.getPath(), "--keyword"]
