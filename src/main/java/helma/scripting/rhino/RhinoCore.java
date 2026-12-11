@@ -305,19 +305,21 @@ public final class RhinoCore implements ScopeProvider {
      */
     private synchronized void evaluatePrototype(final TypeInfo type) {
 
+        // this sets lastUpdate, so a failure before it keeps the prototype eligible for a retry
         type.prepareCompilation();
-        final Prototype prototype = type.frameworkProto;
-
-        // set the parent prototype in case it hasn't been done before
-        // or it has changed...
-        setParentPrototype(prototype, type);
-
-        type.error = null;
-        if ("global".equals(prototype.getLowerCaseName())) {
-            globalError = null;
-        }
 
         try {
+            final Prototype prototype = type.frameworkProto;
+
+            // set the parent prototype in case it hasn't been done before
+            // or it has changed...
+            setParentPrototype(prototype, type);
+
+            type.error = null;
+            if ("global".equals(prototype.getLowerCaseName())) {
+                globalError = null;
+            }
+
             contextFactory.call(new ContextAction() {
                 public Object run(Context cx) {
                     // loop through the prototype's code elements and evaluate them
