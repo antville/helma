@@ -34,6 +34,7 @@ var Message = function(id, pluralId) {
   this.id = id && String(id);
   this.pluralId = pluralId && String(pluralId);
   this.locations = [];
+  this.comments = [];
   return this;
 };
 
@@ -108,6 +109,11 @@ Message.prototype.addLocation = function(filePath, lineNum) {
  * to write into
  */
 Message.prototype.write = function(buf) {
+  for (var i=0;i<this.comments.length;i++) {
+    buf.append("#. ");
+    buf.append(this.comments[i]);
+    buf.append("\n");
+  }
   for (var i=0;i<this.locations.length;i++) {
     buf.append("#: ");
     buf.append(this.locations[i]);
@@ -185,6 +191,94 @@ MessageParser.REGEX_MACRO = /<%\s*(?:([\w]+)\.)?([\w]+)\s+([^%]+?)\s*%>/gm;
 MessageParser.REGEX_PARAM = /([\w]*)\s*=\s*["'](.*?)["']\s*(?=\w+=|$)/gm;
 
 /**
+ * The prefix of comments which are meant for translators. Such comments
+ * are added to the message following them. In skins they are written as
+ * <% // l10n: … %>, in function files as // l10n: … or
+ * as block comment.
+ * @type String
+ */
+MessageParser.COMMENT_TAG = "l10n:";
+
+/**
+ * Adds each translator comment to the first message following it,
+ * provided that the message starts at most one line after the comment.
+ * @param {Object[]} comments The comments as objects with the properties
+ * text (Array of lines), after (the position where the comment ends) and
+ * endLine (the line number where the comment ends)
+ * @param {Object[]} found The occurrences of messages as objects with the
+ * properties message, position and line
+ */
+MessageParser.addComments = function(comments, found) {
+  found.sort(function(a, b) {
+    return a.position - b.position;
+  });
+  for (let comment of comments) {
+    let next = found.find(function(item) {
+      return item.position >= comment.after;
+    });
+    if (!next || next.line > comment.endLine + 1) {
+      continue;
+    }
+    for (let line of comment.text) {
+      if (line && next.message.comments.indexOf(line) < 0) {
+        next.message.comments.push(line);
+      }
+    }
+  }
+  return;
+};
+
+/**
+ * Extracts the translator comments from the source of a function file.
+ * @param {String} source The source code
+ * @returns The comments as expected by MessageParser.addComments()
+ * @type Object[]
+ */
+MessageParser.getScriptComments = function(source) {
+  var start = new RegExp("(//|/\\*+|^\\s*\\*)\\s*" + MessageParser.COMMENT_TAG + "(.*)$");
+  var lines = source.split(/\r\n|\r|\n/);
+  var comments = [];
+  for (let i=0; i<lines.length; i+=1) {
+    let match = lines[i].match(start);
+    if (!match) {
+      continue;
+    }
+    let isBlock = match[1] !== "//";
+    let text = [match[2]];
+    if (isBlock) {
+      while (text[text.length - 1].indexOf("*/") < 0 && i < lines.length - 1) {
+        text.push(lines[i += 1].replace(/^\s*\*(?!\/)/, ""));
+      }
+      text[text.length - 1] = text[text.length - 1].split("*/")[0];
+    } else {
+      while (i < lines.length - 1 && /^\s*\/\//.test(lines[i + 1])) {
+        text.push(lines[i += 1].replace(/^\s*\/\//, ""));
+      }
+    }
+    let endLine = i + 1;
+    comments.push({
+      text: text.map(function(line) {
+        return line.trim();
+      }),
+      endLine: endLine,
+      after: MessageParser.getScriptPosition(endLine + 1, 0)
+    });
+  }
+  return comments;
+};
+
+/**
+ * Returns a sortable position of a message within a function file.
+ * @param {Number} line The line number
+ * @param {Number} index The index of the function call within the file
+ * @returns The position
+ * @type Number
+ */
+MessageParser.getScriptPosition = function(line, index) {
+  return line * 1000000 + index;
+};
+
+/**
  * Calculates the line number in the string passed as argument
  * at which the specified index position is located.
  * @param {String} str The source string
@@ -247,13 +341,13 @@ MessageParser.prototype.parseFunctionFile = function(file, encoding) {
   var isr = new java.io.InputStreamReader(fis, encoding || "UTF-8");
   var reader = new java.io.BufferedReader(isr);
   var tokenizer = new java.io.StreamTokenizer(reader);
-  var messages = [], stack = [];
-  var c;
+  var messages = [], stack = [], found = [];
+  var c, callCount = 0;
   while ((c = tokenizer.nextToken()) != java.io.StreamTokenizer.TT_EOF) {
     switch (c) {
       case java.io.StreamTokenizer.TT_WORD:
         if (MessageParser.FUNCTION_NAMES[tokenizer.sval] == true) {
-          stack.push({name: tokenizer.sval, lineNr: tokenizer.lineno()});
+          stack.push({name: tokenizer.sval, lineNr: tokenizer.lineno(), index: callCount++});
         } else if (stack.length > 0) {
           // it's something else than a string argument inside a gettext method call
           // so finalize the argument parsing here as we aren't interested in that
@@ -295,9 +389,16 @@ MessageParser.prototype.parseFunctionFile = function(file, encoding) {
           msg.pluralId = msgParam.args[1];
         }
         msg.addLocation(file.getCanonicalPath(), msgParam.lineNr);
+        found.push({
+          message: msg,
+          line: msgParam.lineNr,
+          position: MessageParser.getScriptPosition(msgParam.lineNr, msgParam.index)
+        });
       }
     }
   }
+  var source = readFile(file.getAbsolutePath(), encoding || "UTF-8");
+  MessageParser.addComments(MessageParser.getScriptComments(source), found);
   fis.close();
   isr.close();
   reader.close();
@@ -315,6 +416,8 @@ MessageParser.prototype.parseFunctionFile = function(file, encoding) {
 MessageParser.prototype.parseSkinFile = function(file, encoding) {
   var self = this;
   var source = readFile(file.getAbsolutePath(), encoding || "UTF-8");
+  var comments = [], found = [];
+  var commentPattern = new RegExp("^<%\\s*//\\s*" + MessageParser.COMMENT_TAG + "([\\s\\S]*?)%>$");
 
   var checkNestedMacros = function(iterator) {
     var macros = [];
@@ -333,6 +436,15 @@ MessageParser.prototype.parseSkinFile = function(file, encoding) {
     for (let macro of macros) {
       id = pluralId = null;
       name = macro.getName();
+      let comment = String(source).substring(macro.start, macro.end).match(commentPattern);
+      if (comment) {
+        comments.push({
+          text: comment[1].trim().split(/\s*(?:\r\n|\r|\n)\s*/),
+          after: macro.end,
+          endLine: MessageParser.getLineNum(source, macro.end)
+        });
+        continue;
+      }
       param = macro.getNamedParams();
       if (param) {
         checkNestedMacros(param.values().iterator());
@@ -365,7 +477,9 @@ MessageParser.prototype.parseSkinFile = function(file, encoding) {
         if (!(msg = self.messages[key])) {
           self.messages[key] = msg = new Message(id, pluralId, file.getCanonicalPath());
         }
-        msg.addLocation(file.getCanonicalPath(), MessageParser.getLineNum(source, macro.start));
+        let line = MessageParser.getLineNum(source, macro.start);
+        msg.addLocation(file.getCanonicalPath(), line);
+        found.push({message: msg, line: line, position: macro.start});
       }
     }
   }
@@ -378,6 +492,7 @@ MessageParser.prototype.parseSkinFile = function(file, encoding) {
     var subskin = skin.getSubskin(name);
     processMacros(subskin.getMacros());
   }
+  MessageParser.addComments(comments, found);
   return;
 }
 
