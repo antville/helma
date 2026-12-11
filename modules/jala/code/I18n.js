@@ -60,6 +60,7 @@ jala.I18n = function() {
     */
    this.setMessages = function(msgObject) {
       messages = msgObject;
+      jala.I18n.catalogs = null;
    };
 
    /**
@@ -143,6 +144,92 @@ jala.I18n.prototype.getLocale = function(localeId) {
 }
 
 /**
+ * Language codes which Java replaces with their current equivalents,
+ * but which may still be used as names of message catalogs.
+ * @ignore
+ */
+jala.I18n.LEGACY_LANGUAGES = {
+   "he": "iw",
+   "id": "in",
+   "yi": "ji"
+};
+
+/**
+ * Reads a message catalog compiled by GNU msgfmt.
+ * @param {String} path The path of the .mo file
+ * @returns The catalog: translations by message ID, which is prefixed by
+ * the context and "\u0004" if there is one. Translations of messages with
+ * plural forms are arrays. The catalog header is stored with the key "".
+ * @type Object
+ */
+jala.I18n.readMoFile = function(path) {
+   var bytes = java.nio.file.Files.readAllBytes(new java.io.File(path).toPath());
+   var buffer = java.nio.ByteBuffer.wrap(bytes);
+   // the magic number tells the byte order of the file
+   var magic = buffer.getInt(0);
+   if (magic === (0xde120495 | 0)) {
+      buffer.order(java.nio.ByteOrder.LITTLE_ENDIAN);
+   } else if (magic !== (0x950412de | 0)) {
+      throw Error("Not a message catalog: " + path);
+   }
+
+   // each string is referenced by its length and offset in one of two tables
+   var getString = function(table, index) {
+      var length = buffer.getInt(table + index * 8);
+      var offset = buffer.getInt(table + index * 8 + 4);
+      return String(new java.lang.String(bytes, offset, length, "UTF-8"));
+   };
+
+   var count = buffer.getInt(8);
+   var originals = buffer.getInt(12);
+   var translations = buffer.getInt(16);
+   var catalog = {};
+   for (var i=0; i<count; i++) {
+      // plural forms are separated by null characters
+      var original = getString(originals, i).split("\u0000");
+      var translation = getString(translations, i);
+      catalog[original[0]] = original.length > 1 ? translation.split("\u0000") : translation;
+   }
+   return catalog;
+};
+
+/**
+ * Returns the index of the plural form to use for an amount, according
+ * to the "Plural-Forms" header of the catalog.
+ * @param {Object} catalog The message catalog
+ * @param {Number} amount The amount
+ * @returns The index of the plural form
+ * @type Number
+ */
+jala.I18n.getPluralIndex = function(catalog, amount) {
+   var header = catalog[""] || "";
+   var match = header.match(/^Plural-Forms:.*?\bplural\s*=([^;\n]+)/im);
+   // only accept the characters of a C expression, as it gets evaluated
+   if (match && /^[n\d\s()?:<>=!&|%*\/+\-]+$/.test(match[1])) {
+      return new Function("n", "return Number(" + match[1] + ");")(amount);
+   }
+   return amount != 1 ? 1 : 0;
+};
+
+/**
+ * Reads all .mo files in a directory and adds them to the messages.
+ * The name of each file is used as the language tag of its catalog.
+ * @param {String} path The path of the directory
+ */
+jala.I18n.prototype.loadCatalogs = function(path) {
+   var messages = this.getMessages() || {};
+   var files = new java.io.File(path).listFiles();
+   for (var i=0; files && i<files.length; i++) {
+      var name = String(files[i].getName());
+      if (name.slice(-3) === ".mo") {
+         messages[name.slice(0, -3)] = jala.I18n.readMoFile(files[i].getPath());
+      }
+   }
+   this.setMessages(messages);
+   return;
+};
+
+/**
  * Tries to "translate" the given message key into a localized
  * message.
  * @param {String} key The message to translate (required)
@@ -154,37 +241,63 @@ jala.I18n.prototype.getLocale = function(localeId) {
  * @type String
  */
 jala.I18n.prototype.translate = function(singularKey, pluralKey, amount) {
-   var translation = null;
-   if (singularKey) {
-      // use the getter method for retrieving the locale
-      var locale = this.getLocaleGetter()();
-      var catalog, key;
-      if ((catalog = jala.i18n.getCatalog(locale))) {
-         if (arguments.length == 3 && amount != 1) { // is plural
-            key = pluralKey;
-         } else {
-            key = singularKey;
-         }
-         if (!(translation = catalog[key])) {
-            translation = key;
-            app.logger.debug("jala.i18n.translate(): Can't find message '" +
-                             key + "' for locale '" + locale + "'");
-         }
-      } else {
-         app.logger.debug("jala.i18n.translate(): Can't find message catalog for locale '" + locale + "'");
-         if (!pluralKey || amount == 1) {
-            translation = singularKey;
-         } else {
-            translation = pluralKey;
-         }
-      }
+   if (arguments.length < 3) {
+      pluralKey = null;
+   }
+   return this.translateWithContext(null, singularKey, pluralKey, amount);
+};
+
+/**
+ * Like translate(), but for a message in a certain context.
+ * @param {String} context The context of the message, or null
+ * @param {String} singularKey The message to translate (required)
+ * @param {String} pluralKey The plural form of the message, or null
+ * @param {Number} amount A number to determine which plural form to use
+ * @returns The localized message or the appropriate key if no
+ * localized message was found
+ * @type String
+ */
+jala.I18n.prototype.translateWithContext = function(context, singularKey, pluralKey, amount) {
+   if (!singularKey) {
+      return null;
+   }
+   var isPlural = pluralKey != null;
+   var fallback = isPlural && amount != 1 ? pluralKey : singularKey;
+   // use the getter method for retrieving the locale
+   var locale = this.getLocaleGetter()();
+   var catalog = this.getCatalog(locale);
+   if (!catalog) {
+      app.logger.debug("jala.i18n.translate(): Can't find message catalog for locale '" + locale + "'");
+      return fallback;
+   }
+
+   var get = function(key) {
+      return Object.prototype.hasOwnProperty.call(catalog, key) ? catalog[key] : null;
+   };
+
+   var translation = get(context ? context + "\u0004" + singularKey : singularKey);
+   if (translation instanceof Array) {
+      translation = translation[isPlural ? jala.I18n.getPluralIndex(catalog, amount) : 0];
+   } else if (context) {
+      // catalogs generated by PoParser.js append the context to the message
+      translation = translation || get(singularKey + " // " + context);
+   } else if (isPlural && amount != 1) {
+      // catalogs generated by PoParser.js have a separate entry for the plural
+      translation = get(pluralKey);
+   }
+
+   if (!translation) {
+      app.logger.debug("jala.i18n.translate(): Can't find message '" +
+                       fallback + "' for locale '" + locale + "'");
+      return fallback;
    }
    return translation;
 };
 
 /**
  * Helper method to get the message catalog
- * corresponding to the actual locale.
+ * corresponding to the actual locale. If there is none for the
+ * locale, less specific ones are tried, eg. "de" for "de-AT".
  * @params {java.util.Locale} locale
  * @returns The message catalog.
  */
@@ -200,7 +313,13 @@ jala.I18n.prototype.getCatalog = function(locale) {
    var messages = this.getMessages();
 
    if (locale && messages) {
-      catalog = messages[locale.toLanguageTag()];
+      var parts = String(locale.toLanguageTag()).split("-");
+      while (!catalog && parts.length > 0) {
+         var legacy = jala.I18n.LEGACY_LANGUAGES[parts[0]];
+         catalog = messages[parts.join("-")] ||
+               (legacy && messages[[legacy].concat(parts.slice(1)).join("-")]);
+         parts.pop();
+      }
       jala.I18n.catalogs[locale] = catalog;
    }
 
@@ -213,6 +332,7 @@ jala.I18n.prototype.getCatalog = function(locale) {
  * replacement values passed.
  * @param {String} message The message to format
  * @param {Array} values An optional array containing replacement values
+ * Apostrophes are kept as they are, they do not quote anything.
  * @returns The formatted message or, if the formatting fails, the
  * message passed as argument.
  * @type String
@@ -240,11 +360,14 @@ jala.I18n.prototype.formatMessage = function(message, values) {
       var locale = this.getLocaleGetter()();
       // format the message
       try {
-         var msgFormat = new java.text.MessageFormat(message, locale);
-         return msgFormat.format(args);
+         // MessageFormat drops single apostrophes, so they need to be doubled
+         var pattern = String(message).replace(/''?/g, "''");
+         var msgFormat = new java.text.MessageFormat(pattern, locale);
+         return String(msgFormat.format(args));
       } catch (e) {
          app.logger.warn("jala.i18n.formatMessage(): Unable to format message '"
                          + message + "', reason: " + e, e.javaException);
+         return message;
       }
    }
    return null;
@@ -291,6 +414,35 @@ jala.I18n.prototype.gettext = function(key /** [value 0][, value 1][, ...] */) {
 jala.I18n.prototype.ngettext = function(singularKey, pluralKey, amount /** [value 0][, value 1][, ...] */) {
    return this.formatMessage(this.translate(singularKey, pluralKey, amount || 0),
                              Array.prototype.splice.call(arguments, 2));
+};
+
+/**
+ * Like gettext(), but for a message in a certain context.
+ * @param {String} context The context of the message
+ * @param {String} key The message to localize
+ * @returns The translated message
+ * @type String
+ * @see #gettext
+ */
+jala.I18n.prototype.pgettext = function(context, key /** [value 0][, value 1][, ...] */) {
+   return this.formatMessage(this.translateWithContext(context, key),
+                             Array.prototype.slice.call(arguments, 2));
+};
+
+/**
+ * Like ngettext(), but for a message in a certain context.
+ * @param {String} context The context of the message
+ * @param {String} singularKey The singular message to localize
+ * @param {String} pluralKey The plural form of the message to localize
+ * @param {Number} amount The amount which is used to determine
+ * which plural form of the message should be returned.
+ * @returns The translated message
+ * @type String
+ * @see #ngettext
+ */
+jala.I18n.prototype.npgettext = function(context, singularKey, pluralKey, amount /** [value 0][, value 1][, ...] */) {
+   return this.formatMessage(this.translateWithContext(context, singularKey, pluralKey, amount || 0),
+                             Array.prototype.slice.call(arguments, 3));
 };
 
 /**
@@ -394,6 +546,12 @@ var gettext = function() {
 };
 var ngettext = function() {
    return jala.i18n.ngettext.apply(jala.i18n, arguments);
+};
+var pgettext = function() {
+   return jala.i18n.pgettext.apply(jala.i18n, arguments);
+};
+var npgettext = function() {
+   return jala.i18n.npgettext.apply(jala.i18n, arguments);
 };
 var markgettext = function() {
    return jala.i18n.markgettext.apply(jala.i18n, arguments);

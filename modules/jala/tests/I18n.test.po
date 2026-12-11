@@ -1,0 +1,23 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Hello, World!"
+msgstr "Hallo, Welt!"
+
+msgctxt "verb"
+msgid "Login"
+msgstr "Anmelden"
+
+msgid "{0} file"
+msgid_plural "{0} files"
+msgstr[0] "{0} Datei"
+msgstr[1] "{0} Dateien"
+
+msgctxt "folder"
+msgid "{0} file"
+msgid_plural "{0} files"
+msgstr[0] "{0} Datei im Ordner"
+msgstr[1] "{0} Dateien im Ordner"
