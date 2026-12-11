@@ -110,7 +110,7 @@ public final class Skin {
         }
         // the scheme of the request is not the public one behind a proxy
         String scheme = app.getProperty("hrefScheme", req.getServletRequest().getScheme());
-        return scheme + "://" + host.toLowerCase() + "/";
+        return scheme + "://" + host.toLowerCase(Locale.ROOT) + "/";
     }
 
     /**
