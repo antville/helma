@@ -121,7 +121,7 @@ function convertSkin(source) {
          }
          if (context) {
             params.unshift(quote(context));
-            func = (func === "gettext" ? "p" : "np") + func;
+            func = func === "gettext" ? "pgettext" : "npgettext";
          }
          add(macro, func + "(" + params.join(", ") + ");");
       }
