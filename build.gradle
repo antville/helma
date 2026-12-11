@@ -232,36 +232,26 @@ tasks.register('jsdoc', Exec) {
   args = ['jsdoc', '-d', "$destination"].plus(sources)
 }
 
-tasks.register('xgettext', JavaExec) {
-  description 'Extracts translatable message strings from source code.'
-  group 'i18n'
+// Translations of an application are maintained with GNU gettext, e.g.
+// `./gradlew xgettext -PappDir=apps/antville -Planguages=de,en`
+[
+  xgettext: ['extract', 'Extracts translatable messages from scripts and skins.'],
+  msgmerge: ['merge', 'Merges new messages into the .po files.'],
+  msgfmt: ['compile', 'Compiles the .po files to .mo files.']
+].each { name, task ->
+  tasks.register(name, JavaExec) {
+    description task[1]
+    group 'i18n'
 
-  classpath = files('launcher.jar')
-  mainClass = 'helma.main.launcher.Commandline'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.mozilla.javascript.tools.shell.Main'
 
-  // TODO: Decouple from Antville app
-  args = [
-    // Root.extractMessages is currently located in antville/code/Global/i18n.js
-    'antville.extractMessages',
-    'modules/jala/util/HopKit/scripts/MessageParser.js',
-    'code compat',
-    'apps/antville/i18n/antville.pot'
-  ]
-}
+    args 'modules/jala/util/i18n/gettext.js', task[0], findProperty('appDir') ?: 'apps/antville'
 
-tasks.register('po2js', JavaExec) {
-  description 'Converts translated message strings from PO format to JavaScript.'
-  group 'i18n'
-
-  classpath = files(rhinoJar)
-  mainClass = 'org.mozilla.javascript.tools.shell.Main'
-
-  // TODO: Decouple from Antville app
-  args = [
-    'modules/jala/util/HopKit/scripts/PoParser.js',
-    'apps/antville/i18n',
-    'apps/antville/i18n'
-  ]
+    if (findProperty('languages')) {
+      args findProperty('languages')
+    }
+  }
 }
 
 tasks.register('rhinoShell', JavaExec) {
