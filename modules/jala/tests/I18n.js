@@ -23,46 +23,50 @@
 
 
 /**
- * Declare which test methods should be run in which order
- * @type Array
- * @final
+ * Prefix all test-functions with "test"
  */
 
-var oldMessages;
+var oldMessages, oldLocaleGetter;
 
 /**
- * Called before running the tests
+ * Called before running each test
  */
 var setup = function() {
-   // save any currently used message bundle before
-   // creating the one for this test
+   // save the current message bundle and locale getter
+   // before setting up the ones for this test
    oldMessages = jala.i18n.getMessages();
-   // setup the test message bundle
-   var messages = {};
-   messages.de_AT = {
-      "Hello, World!": "Hallo, Welt!",
-      "This is {0}.": "Das ist {0}.",
-      "You've got one new mail.": "Du hast eine neue E-Mail.",
-      "You've got {0} new mails.": "Du hast {0} neue E-Mails."
-   };
-   // tell jala where to find the messages
-   jala.i18n.setMessages(messages);
+   oldLocaleGetter = jala.i18n.getLocaleGetter();
+   // messages with a context are prefixed with the context and "\u0004",
+   // plural forms are an array, as in compiled gettext catalogs
+   jala.i18n.setMessages({
+      "de": {
+         "Hello, World!": "Hallo, Welt!",
+         "This is {0}.": "Das ist {0}.",
+         "You’ve got one new mail.": ["Du hast eine neue E-Mail.", "Du hast {0} neue E-Mails."],
+         "Login": "Anmeldung",
+         "verb\u0004Login": "Anmelden",
+         "byline\u0004Posted by {0}": "Von {0}",
+         "folder\u0004{0} file": ["{0} Datei im Ordner", "{0} Dateien im Ordner"]
+      }
+   });
+   // forget the catalogs cached by earlier lookups
+   jala.I18n.catalogs = null;
    // assign a method for retrieving the locale for translation
-   jala.i18n.setLocaleGetter(new Function("return res.meta.locale;"));
-   // set the locale to use by jala.i18n
-   res.meta.locale = new java.util.Locale("de", "AT");
+   jala.i18n.setLocaleGetter(function() {
+      return res.meta.locale;
+   });
+   res.meta.locale = java.util.Locale.forLanguageTag("de");
    return;
 };
 
-
 /**
- * Called after tests have finished. This method will be called
- * regarless whether the test succeeded or failed.
+ * Called after each test, regardless whether it succeeded or failed.
  */
 var cleanup = function() {
-    // restore any previous message set
-    jala.i18n.setMessages(oldMessages);
-    return;
+   jala.i18n.setMessages(oldMessages);
+   jala.i18n.setLocaleGetter(oldLocaleGetter);
+   jala.I18n.catalogs = null;
+   return;
 };
 
 /**
@@ -74,6 +78,14 @@ var testFormatMessage = function() {
    var result = jala.i18n.formatMessage(msg, args);
    var expected = "Es ist jetzt Donnerstag, 08. Februar 2007, 17:58 Uhr.";
    assertEqual(expected, result);
+   return;
+};
+
+/**
+ * A message which cannot be formatted is returned unchanged
+ */
+var testInvalidFormat = function() {
+   assertEqual("{3 days ago}", gettext("{3 days ago}"));
    return;
 };
 
@@ -93,21 +105,57 @@ var testGettext = function() {
  * Tests for ngettext()
  */
 var testNgettext = function() {
-   // zero
-   assertEqual("Du hast 0 neue E-Mails.",
-         ngettext("You've got one new mail.",
-                  "You've got {0} new mails.",
-                  0));
-   // one
-   assertEqual("Du hast eine neue E-Mail.",
-         ngettext("You've got one new mail.",
-                  "You've got {0} new mails.",
-                  1));
-   // more
-   assertEqual("Du hast 23 neue E-Mails.",
-         ngettext("You've got one new mail.",
-                  "You've got {0} new mails.",
-                  23));
+   var singular = "You’ve got one new mail.";
+   var plural = "You’ve got {0} new mails.";
+   assertEqual("Du hast 0 neue E-Mails.", ngettext(singular, plural, 0));
+   assertEqual("Du hast eine neue E-Mail.", ngettext(singular, plural, 1));
+   assertEqual("Du hast 23 neue E-Mails.", ngettext(singular, plural, 23));
+   // untranslated
+   assertEqual("1 vote", ngettext("{0} vote", "{0} votes", 1));
+   assertEqual("2 votes", ngettext("{0} vote", "{0} votes", 2));
+   return;
+};
+
+/**
+ * Tests for pgettext()
+ */
+var testPgettext = function() {
+   assertEqual("Anmeldung", gettext("Login"));
+   assertEqual("Anmelden", pgettext("verb", "Login"));
+   assertEqual("Von tobi", pgettext("byline", "Posted by {0}", "tobi"));
+   // the context must never show up in untranslated messages
+   assertEqual("Logout", pgettext("verb", "Logout"));
+   return;
+};
+
+/**
+ * Tests for npgettext()
+ */
+var testNpgettext = function() {
+   assertEqual("1 Datei im Ordner", npgettext("folder", "{0} file", "{0} files", 1));
+   assertEqual("2 Dateien im Ordner", npgettext("folder", "{0} file", "{0} files", 2));
+   assertEqual("2 files", npgettext("disk", "{0} file", "{0} files", 2));
+   return;
+};
+
+/**
+ * Apostrophes must survive formatting
+ */
+var testApostrophe = function() {
+   assertEqual("You can't", gettext("You can't"));
+   assertEqual("tobi's site", gettext("{0}'s site", "tobi"));
+   return;
+};
+
+/**
+ * A locale without a catalog of its own falls back to its language,
+ * and further to the message itself
+ */
+var testLocaleFallback = function() {
+   res.meta.locale = java.util.Locale.forLanguageTag("de-AT");
+   assertEqual("Hallo, Welt!", gettext("Hello, World!"));
+   res.meta.locale = java.util.Locale.forLanguageTag("fr");
+   assertEqual("Hello, World!", gettext("Hello, World!"));
    return;
 };
 
@@ -116,21 +164,21 @@ var testNgettext = function() {
  */
 var testMessageMacro = function() {
    // singular
-   var skin = createSkin('<% message text="You\'ve got one new mail." %>');
+   var skin = createSkin('<% message text="You’ve got one new mail." %>');
    assertEqual("Du hast eine neue E-Mail.", renderSkinAsString(skin));
 
    res.handlers.testHandler = {value: 0};
    // value replacement using testHandler
-   skin = createSkin('<% message text="You\'ve got {0} new mails." values="testHandler.value" %>');
+   skin = createSkin('<% message text="You’ve got {0} new mails." values="testHandler.value" %>');
    assertEqual("Du hast 0 neue E-Mails.", renderSkinAsString(skin));
    // plural including replacement using testHandler
    res.handlers.testHandler.value = 23;
-   skin = createSkin('<% message text="You\'ve got one new mail." plural="You\'ve got {0} new mails." values="testHandler.value" %>');
+   skin = createSkin('<% message text="You’ve got one new mail." plural="You’ve got {0} new mails." values="testHandler.value" %>');
    assertEqual("Du hast 23 neue E-Mails.", renderSkinAsString(skin));
    // using a value of the param object passed to the skin
    // FIXME: appearently this doesn't work, but why?
    /*
-   skin = createSkin('<% message text="You\'ve got one new mail." plural="You\'ve got {0} new mails." values="param.spam" %>');
+   skin = createSkin('<% message text="You’ve got one new mail." plural="You’ve got {0} new mails." values="param.spam" %>');
    assertEqual("Du hast 45 neue E-Mails.", renderSkinAsString(skin, {spam: 45}));
    */
 };
