@@ -104,6 +104,10 @@ public final class Skin {
         if (host == null) {
             return null;
         }
+        // host names cannot be longer than this, and the header ends up in memory
+        if (host.length() > 255) {
+            host = host.substring(0, 255);
+        }
         // the scheme of the request is not the public one behind a proxy
         String scheme = app.getProperty("hrefScheme", req.getServletRequest().getScheme());
         return scheme + "://" + host.toLowerCase() + "/";
