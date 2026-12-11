@@ -153,7 +153,7 @@ HopObject.prototype.loop_macro = function(param, collection) {
         } else {
             var Sorter = Number.Sorter;
         }
-        allitems.sort(new Sorter(param.sort, Sorter[param.order.toUpperCase()]));
+        allitems.sort(new Sorter(param.sort, Sorter[(param.order || "asc").toUpperCase()]));
         var itemlist = allitems.slice(min, max);
     } else {
         var itemlist = items.list(min, max);

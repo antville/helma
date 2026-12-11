@@ -398,6 +398,3 @@ var ngettext = function() {
 var markgettext = function() {
    return jala.i18n.markgettext.apply(jala.i18n, arguments);
 };
-var message_macro = function() {
-   return jala.i18n.message_macro.apply(jala.i18n, arguments);
-};
