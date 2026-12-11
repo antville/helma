@@ -253,26 +253,3 @@ var testMarkgettextMacro = function() {
    assertUndefined(jala.i18n.markgettext_macro({}));
    return;
 };
-
-/**
- * Tests for the message macro. The method is called directly, as
- * applications need not provide it as global macro.
- */
-var testMessageMacro = function() {
-   var macro = function(param) {
-      return jala.i18n.message_macro(param);
-   };
-   var singular = "You’ve got one new mail.";
-   var plural = "You’ve got {0} new mails.";
-   assertEqual("Du hast eine neue E-Mail.", macro({text: singular}));
-
-   res.handlers.testHandler = {value: 0};
-   // value replacement using testHandler
-   assertEqual("You’ve got 0 new mails.",
-         macro({text: plural, values: "testHandler.value"}));
-   // plural including replacement using testHandler
-   res.handlers.testHandler.value = 23;
-   assertEqual("Du hast 23 neue E-Mails.",
-         macro({text: singular, plural: plural, values: "testHandler.value"}));
-   return;
-};

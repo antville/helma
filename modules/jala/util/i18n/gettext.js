@@ -111,10 +111,9 @@ function convertSkin(source) {
          return typeof value === "string" ? value : null;
       };
       var context = param("context");
-      var singular = name === "message" ? param("text") : args[0];
-      var plural = name === "message" ? param("plural") :
-            /^(ngettext|markgettext)$/.test(name) ? args[1] : null;
-      if (/^(gettext|markgettext|ngettext|message)$/.test(name) && typeof singular === "string") {
+      var singular = args[0];
+      var plural = /^(ngettext|markgettext)$/.test(name) ? args[1] : null;
+      if (/^(gettext|markgettext|ngettext)$/.test(name) && typeof singular === "string") {
          var params = [quote(singular)];
          var func = "gettext";
          if (typeof plural === "string") {
