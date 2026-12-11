@@ -221,6 +221,40 @@ var testReadMoFile = function() {
 };
 
 /**
+ * Test the gettext macro, with and without context
+ */
+var testGettextMacro = function() {
+   assertEqual("Hallo, Welt!", jala.i18n.gettext_macro({}, "Hello,\n      World!"));
+   assertEqual("Anmelden", jala.i18n.gettext_macro({context: "verb"}, "Login"));
+   assertEqual("Von tobi", jala.i18n.gettext_macro({context: "byline"}, "Posted by {0}", "tobi"));
+   assertUndefined(jala.i18n.gettext_macro({}));
+   return;
+};
+
+/**
+ * Test the ngettext macro, with and without context
+ */
+var testNgettextMacro = function() {
+   var singular = "You’ve got one new mail.";
+   var plural = "You’ve got {0} new mails.";
+   assertEqual("Du hast 2 neue E-Mails.", jala.i18n.ngettext_macro({}, singular, plural, 2));
+   assertEqual("2 Dateien im Ordner",
+         jala.i18n.ngettext_macro({context: "folder"}, "{0} file", "{0}\n   files", 2));
+   assertUndefined(jala.i18n.ngettext_macro({}, singular));
+   return;
+};
+
+/**
+ * Test the markgettext macro
+ */
+var testMarkgettextMacro = function() {
+   assertEqual("Hello, World!", jala.i18n.markgettext_macro({}, "Hello,\n   World!"));
+   assertEqual("Login", jala.i18n.markgettext_macro({context: "verb"}, "Login"));
+   assertUndefined(jala.i18n.markgettext_macro({}));
+   return;
+};
+
+/**
  * Tests for the message macro. The method is called directly, as
  * applications need not provide it as global macro.
  */

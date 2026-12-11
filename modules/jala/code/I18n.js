@@ -458,6 +458,82 @@ jala.I18n.prototype.markgettext = function(key) {
 };
 
 /**
+ * Reduces any whitespace in a message from a skin to single spaces, so that
+ * messages can span several lines there. The message extractor does the same.
+ * @param {String} text The message as written in the skin
+ * @returns The message ID
+ * @type String
+ */
+jala.I18n.normalizeMessage = function(text) {
+   return String(text).replace(/\s+/g, " ");
+};
+
+/**
+ * Macro version of gettext() and pgettext():
+ * <code>&lt;% gettext "Hello {0}!" &lt;% user.name %&gt; %&gt;</code>
+ * @param {Object} param The macro attributes. Use <code>context</code>
+ * to translate the message in a certain context.
+ * @param {String} key The message to localize, followed by any number
+ * of replacement values
+ * @returns The translated message
+ * @type String
+ * @see #gettext
+ * @see #pgettext
+ */
+jala.I18n.prototype.gettext_macro = function(param, key /** [value 0][, value 1][, ...] */) {
+   if (!key) {
+      return;
+   }
+   var args = [jala.I18n.normalizeMessage(key)].concat(Array.prototype.slice.call(arguments, 2));
+   if (param.context) {
+      return this.pgettext.apply(this, [param.context].concat(args));
+   }
+   return this.gettext.apply(this, args);
+};
+
+/**
+ * Macro version of ngettext() and npgettext():
+ * <code>&lt;% ngettext "{0} file" "{0} files" &lt;% folder.size %&gt; %&gt;</code>
+ * @param {Object} param The macro attributes. Use <code>context</code>
+ * to translate the message in a certain context.
+ * @param {String} singularKey The singular message to localize
+ * @param {String} pluralKey The plural form of the message to localize,
+ * followed by the amount and any number of further replacement values
+ * @returns The translated message
+ * @type String
+ * @see #ngettext
+ * @see #npgettext
+ */
+jala.I18n.prototype.ngettext_macro = function(param, singularKey, pluralKey /** , amount[, value 1][, ...] */) {
+   if (!singularKey || !pluralKey) {
+      return;
+   }
+   var args = [jala.I18n.normalizeMessage(singularKey), jala.I18n.normalizeMessage(pluralKey)]
+         .concat(Array.prototype.slice.call(arguments, 3));
+   if (param.context) {
+      return this.npgettext.apply(this, [param.context].concat(args));
+   }
+   return this.ngettext.apply(this, args);
+};
+
+/**
+ * Macro version of markgettext(): marks a message for extraction and returns
+ * it untranslated. A plural form and a <code>context</code> attribute are
+ * only relevant for the extractor.
+ * @param {Object} param The macro attributes
+ * @param {String} key The message
+ * @returns The message
+ * @type String
+ * @see #markgettext
+ */
+jala.I18n.prototype.markgettext_macro = function(param, key /** [, pluralKey] */) {
+   if (!key) {
+      return;
+   }
+   return this.markgettext(jala.I18n.normalizeMessage(key));
+};
+
+/**
  * Returns a translated message. The following macro attributes
  * are accepted:
  * <ul>
