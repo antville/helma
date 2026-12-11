@@ -85,56 +85,56 @@ var testFormatMessage = function() {
  * A message which cannot be formatted is returned unchanged
  */
 var testInvalidFormat = function() {
-   assertEqual("{3 days ago}", gettext("{3 days ago}"));
+   assertEqual("{3 days ago}", jala.i18n.gettext("{3 days ago}"));
    return;
 };
 
 /**
- * Tests for gettext()
+ * Tests for jala.i18n.gettext()
  */
 var testGettext = function() {
-   assertEqual("Hallo, Welt!", gettext("Hello, World!"));
+   assertEqual("Hallo, Welt!", jala.i18n.gettext("Hello, World!"));
    // test not found message key
-   assertEqual("Hello You!", gettext("Hello You!"));
+   assertEqual("Hello You!", jala.i18n.gettext("Hello You!"));
    // test gettext with additional replacement value
-   assertEqual("Das ist Jala I18n.", gettext("This is {0}.", "Jala I18n"));
+   assertEqual("Das ist Jala I18n.", jala.i18n.gettext("This is {0}.", "Jala I18n"));
    return;
 };
 
 /**
- * Tests for ngettext()
+ * Tests for jala.i18n.ngettext()
  */
 var testNgettext = function() {
    var singular = "You’ve got one new mail.";
    var plural = "You’ve got {0} new mails.";
-   assertEqual("Du hast 0 neue E-Mails.", ngettext(singular, plural, 0));
-   assertEqual("Du hast eine neue E-Mail.", ngettext(singular, plural, 1));
-   assertEqual("Du hast 23 neue E-Mails.", ngettext(singular, plural, 23));
+   assertEqual("Du hast 0 neue E-Mails.", jala.i18n.ngettext(singular, plural, 0));
+   assertEqual("Du hast eine neue E-Mail.", jala.i18n.ngettext(singular, plural, 1));
+   assertEqual("Du hast 23 neue E-Mails.", jala.i18n.ngettext(singular, plural, 23));
    // untranslated
-   assertEqual("1 vote", ngettext("{0} vote", "{0} votes", 1));
-   assertEqual("2 votes", ngettext("{0} vote", "{0} votes", 2));
+   assertEqual("1 vote", jala.i18n.ngettext("{0} vote", "{0} votes", 1));
+   assertEqual("2 votes", jala.i18n.ngettext("{0} vote", "{0} votes", 2));
    return;
 };
 
 /**
- * Tests for pgettext()
+ * Tests for jala.i18n.pgettext()
  */
 var testPgettext = function() {
-   assertEqual("Anmeldung", gettext("Login"));
-   assertEqual("Anmelden", pgettext("verb", "Login"));
-   assertEqual("Von tobi", pgettext("byline", "Posted by {0}", "tobi"));
+   assertEqual("Anmeldung", jala.i18n.gettext("Login"));
+   assertEqual("Anmelden", jala.i18n.pgettext("verb", "Login"));
+   assertEqual("Von tobi", jala.i18n.pgettext("byline", "Posted by {0}", "tobi"));
    // the context must never show up in untranslated messages
-   assertEqual("Logout", pgettext("verb", "Logout"));
+   assertEqual("Logout", jala.i18n.pgettext("verb", "Logout"));
    return;
 };
 
 /**
- * Tests for npgettext()
+ * Tests for jala.i18n.npgettext()
  */
 var testNpgettext = function() {
-   assertEqual("1 Datei im Ordner", npgettext("folder", "{0} file", "{0} files", 1));
-   assertEqual("2 Dateien im Ordner", npgettext("folder", "{0} file", "{0} files", 2));
-   assertEqual("2 files", npgettext("disk", "{0} file", "{0} files", 2));
+   assertEqual("1 Datei im Ordner", jala.i18n.npgettext("folder", "{0} file", "{0} files", 1));
+   assertEqual("2 Dateien im Ordner", jala.i18n.npgettext("folder", "{0} file", "{0} files", 2));
+   assertEqual("2 files", jala.i18n.npgettext("disk", "{0} file", "{0} files", 2));
    return;
 };
 
@@ -142,8 +142,8 @@ var testNpgettext = function() {
  * Apostrophes must survive formatting
  */
 var testApostrophe = function() {
-   assertEqual("You can't", gettext("You can't"));
-   assertEqual("tobi's site", gettext("{0}'s site", "tobi"));
+   assertEqual("You can't", jala.i18n.gettext("You can't"));
+   assertEqual("tobi's site", jala.i18n.gettext("{0}'s site", "tobi"));
    return;
 };
 
@@ -153,9 +153,9 @@ var testApostrophe = function() {
  */
 var testLocaleFallback = function() {
    res.meta.locale = java.util.Locale.forLanguageTag("de-AT");
-   assertEqual("Hallo, Welt!", gettext("Hello, World!"));
+   assertEqual("Hallo, Welt!", jala.i18n.gettext("Hello, World!"));
    res.meta.locale = java.util.Locale.forLanguageTag("fr");
-   assertEqual("Hello, World!", gettext("Hello, World!"));
+   assertEqual("Hello, World!", jala.i18n.gettext("Hello, World!"));
    return;
 };
 
@@ -170,10 +170,10 @@ var testPluralForms = function() {
       }
    });
    res.meta.locale = java.util.Locale.forLanguageTag("pl");
-   assertEqual("1 plik", ngettext("{0} file", "{0} files", 1));
-   assertEqual("2 pliki", ngettext("{0} file", "{0} files", 2));
-   assertEqual("5 plików", ngettext("{0} file", "{0} files", 5));
-   assertEqual("22 pliki", ngettext("{0} file", "{0} files", 22));
+   assertEqual("1 plik", jala.i18n.ngettext("{0} file", "{0} files", 1));
+   assertEqual("2 pliki", jala.i18n.ngettext("{0} file", "{0} files", 2));
+   assertEqual("5 plików", jala.i18n.ngettext("{0} file", "{0} files", 5));
+   assertEqual("22 pliki", jala.i18n.ngettext("{0} file", "{0} files", 22));
    return;
 };
 
@@ -188,9 +188,9 @@ var testPoParserCatalog = function() {
          "Login // verb": "Anmelden"
       }
    });
-   assertEqual("1 Datei", ngettext("{0} file", "{0} files", 1));
-   assertEqual("2 Dateien", ngettext("{0} file", "{0} files", 2));
-   assertEqual("Anmelden", pgettext("verb", "Login"));
+   assertEqual("1 Datei", jala.i18n.ngettext("{0} file", "{0} files", 1));
+   assertEqual("2 Dateien", jala.i18n.ngettext("{0} file", "{0} files", 2));
+   assertEqual("Anmelden", jala.i18n.pgettext("verb", "Login"));
    return;
 };
 
@@ -200,7 +200,7 @@ var testPoParserCatalog = function() {
 var testLegacyLanguageCode = function() {
    jala.i18n.setMessages({"iw": {"Hello, World!": "שלום"}});
    res.meta.locale = java.util.Locale.forLanguageTag("iw");
-   assertEqual("שלום", gettext("Hello, World!"));
+   assertEqual("שלום", jala.i18n.gettext("Hello, World!"));
    return;
 };
 
@@ -212,11 +212,11 @@ var testReadMoFile = function() {
    var file = jala.Test.getTestFile("I18n.test.mo");
    var catalog = jala.I18n.readMoFile(file.getAbsolutePath());
    jala.i18n.setMessages({"de": catalog});
-   assertEqual("Hallo, Welt!", gettext("Hello, World!"));
-   assertEqual("Anmelden", pgettext("verb", "Login"));
-   assertEqual("1 Datei", ngettext("{0} file", "{0} files", 1));
-   assertEqual("2 Dateien", ngettext("{0} file", "{0} files", 2));
-   assertEqual("2 Dateien im Ordner", npgettext("folder", "{0} file", "{0} files", 2));
+   assertEqual("Hallo, Welt!", jala.i18n.gettext("Hello, World!"));
+   assertEqual("Anmelden", jala.i18n.pgettext("verb", "Login"));
+   assertEqual("1 Datei", jala.i18n.ngettext("{0} file", "{0} files", 1));
+   assertEqual("2 Dateien", jala.i18n.ngettext("{0} file", "{0} files", 2));
+   assertEqual("2 Dateien im Ordner", jala.i18n.npgettext("folder", "{0} file", "{0} files", 2));
    return;
 };
 

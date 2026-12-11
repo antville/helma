@@ -612,7 +612,7 @@ jala.Form.prototype.render = function() {
    if (this.hasError() && errorMessage) {
       jala.Form.html.element(
          "div",
-         gettext(errorMessage, this.countErrors()),
+         jala.i18n.gettext(errorMessage, this.countErrors()),
          {id: this.createDomId("error"), "class": "formError"}
       );
       res.write("\n");

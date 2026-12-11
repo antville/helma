@@ -613,22 +613,7 @@ jala.I18n.prototype.message_macro = function(param) {
  */
 jala.i18n = new jala.I18n();
 
-/**
- * For convenience reasons the public methods and macros are
- * put into global scope too
+/*
+ * Applications which want to call gettext() etc. or use the macros without the
+ * <code>jala.i18n</code> prefix define these functions themselves.
  */
-var gettext = function() {
-   return jala.i18n.gettext.apply(jala.i18n, arguments);
-};
-var ngettext = function() {
-   return jala.i18n.ngettext.apply(jala.i18n, arguments);
-};
-var pgettext = function() {
-   return jala.i18n.pgettext.apply(jala.i18n, arguments);
-};
-var npgettext = function() {
-   return jala.i18n.npgettext.apply(jala.i18n, arguments);
-};
-var markgettext = function() {
-   return jala.i18n.markgettext.apply(jala.i18n, arguments);
-};
