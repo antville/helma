@@ -19,9 +19,6 @@
       <echo message=" Available targets are:" />
       <echo message=" jslint   -> Run jslint on the current directory (validation)" />
       <echo message=" docs     -> Run jsdoc on a helma application" />
-      <echo message=" pot      -> Parse i18n methods out of function files and skins and" />
-      <echo message="             create a gettext template file." />
-      <echo message=" messages -> Compile Gnu PO-files into JavaScript message files" />
       <echo message="" />
       <echo message=" Macro definitions that can be used in other build files:" />
       <echo message=" - jslint" />
@@ -87,55 +84,6 @@
       <delete dir="${work}" />
    </target>
 
-
-   <!-- =================================================================== -->
-   <!-- Parse i18n methods and macros in function files and skins           -->
-   <!-- and create a GNU gettext compatible template file                   -->
-   <!-- =================================================================== -->
-   <target name="pot">
-      <input message="Name of the template file to generate:"
-             addproperty="i18n.template" defaultvalue="messages.pot" />
-      <echo message="Using '${i18n.template}' as output" />
-      <input message="Directories containing code/skins separated by spaces:"
-             addproperty="i18n.scan" />
-      <input message="Encoding of code/skin files (default is UTF-8):"
-             addproperty="i18n.fileEncoding" />
-   	<!-- convert inputs to absolute paths -->
-   	<property name="dest" location="${i18n.template}" />
-     	<property name="src" location="${i18n.scan}" />
-      <java classname="org.mozilla.javascript.tools.shell.Main">
-         <arg value="${env.BUILD_HOME}/scripts/MessageParser.js" />
-         <arg value="-o" />
-         <arg value="${dest}" />
-         <arg value="-e" />
-         <arg value="${i18n.fileEncoding}" />
-         <arg line="${src}" />
-      </java>
-   </target>
-
-   <!-- =================================================================== -->
-   <!-- Generates JavaScript message files out of the .po files in a given  -->
-   <!-- directory                                                           -->
-   <!-- =================================================================== -->
-   <target name="messages">
-      <input message="Directory containing PO-files:"
-             addproperty="i18n.poDirectory" />
-      <input message="Destination directory for generated message files:"
-             addproperty="i18n.destination" />
-      <input message="Namespace to use for generated messages (optional):"
-             addproperty="i18n.namespace" />
-   	<!-- convert inputs to absolute paths -->
-     	<property name="src" location="${i18n.poDirectory}" />
-   	<property name="dest" location="${i18n.destination}" />
-      <echo message="Generating message files from PO-files in '${src}'..." />
-      <echo message="Using '${dest}' as output directory" />
-      <java classname="org.mozilla.javascript.tools.shell.Main">
-         <arg value="${env.BUILD_HOME}/scripts/PoParser.js" />
-         <arg value="${src}" />
-         <arg value="${dest}" />
-         <arg line="${i18n.namespace}" />
-      </java>
-   </target>
 
    <!-- =================================================================== -->
    <!-- Create documentation with jsdoc.pl                                  -->
