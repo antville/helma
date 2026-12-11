@@ -24,6 +24,7 @@ import helma.scripting.ScriptingEngine;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.io.UnsupportedEncodingException;
 import java.io.Reader;
 import java.io.InputStreamReader;
@@ -69,25 +70,56 @@ public final class Skin {
     static private final int FAIL_SILENT = 1;
     static private final int FAIL_VERBOSE = 2;
 
-    // macro errors which have been logged already
-    static private final Set<String> loggedMacroErrors = ConcurrentHashMap.newKeySet();
+    // macro errors which have been logged already, with the number of
+    // occurrences since they were last reported
+    static private final Map<String, AtomicLong> macroErrors = new ConcurrentHashMap<String, AtomicLong>();
     // limits memory usage, as the URL depends on the Host header sent by the client
-    static private final int MAX_LOGGED_MACRO_ERRORS = 10000;
+    static private final int MAX_MACRO_ERRORS = 10000;
 
     /**
      * Log a macro error together with the base URL of the current request,
-     * but only once for each combination of the two.
+     * but only the first time for each combination of the two. Further
+     * occurrences are only counted, see {@link #logMacroErrorSummary}.
      */
     private void logMacroError(String message) {
+        logMacroError(message, null);
+    }
+
+    private void logMacroError(String message, Throwable cause) {
         String url = getBaseUrl();
         if (url != null) {
             message += " <" + url + ">";
         }
-        if (loggedMacroErrors.size() >= MAX_LOGGED_MACRO_ERRORS) {
-            loggedMacroErrors.clear();
+        if (macroErrors.size() >= MAX_MACRO_ERRORS) {
+            app.logEvent("Too many different macro errors, forgetting them");
+            macroErrors.clear();
         }
-        if (loggedMacroErrors.add(app.getName() + ": " + message)) {
+        AtomicLong count = macroErrors.putIfAbsent(app.getName() + ": " + message, new AtomicLong());
+        if (count != null) {
+            count.incrementAndGet();
+        } else if (cause != null) {
+            app.logError(message, cause);
+        } else {
             app.logError(message);
+        }
+    }
+
+    /**
+     * Log how often each macro error of the given application has happened
+     * again since it was last reported. Called by the scheduler of the application.
+     */
+    static void logMacroErrorSummary(Application app) {
+        String prefix = app.getName() + ": ";
+        for (Map.Entry<String, AtomicLong> entry : macroErrors.entrySet()) {
+            if (!entry.getKey().startsWith(prefix)) {
+                continue;
+            }
+            long count = entry.getValue().getAndSet(0);
+            if (count > 0) {
+                app.logError(entry.getKey().substring(prefix.length()) +
+                        " (repeated " + count + (count == 1 ? " time" : " times") +
+                        " since the last report)");
+            }
         }
     }
 
@@ -868,7 +900,7 @@ public final class Skin {
                 msg = new StringBuffer("Macro error in ").append(name)
                         .append(": ").append(msg).toString();
                 cx.reval.getResponse().write(" [" + msg + "] ");
-                app.logError(msg, x);
+                logMacroError(msg, x);
             }
         }
 
