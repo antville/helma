@@ -317,18 +317,23 @@ public final class RhinoCore implements ScopeProvider {
             globalError = null;
         }
 
-        contextFactory.call(new ContextAction() {
-            public Object run(Context cx) {
-                // loop through the prototype's code elements and evaluate them
-                Iterator code = prototype.getCodeResources();
-                while (code.hasNext()) {
-                    evaluate(cx, type, (Resource) code.next());
+        try {
+            contextFactory.call(new ContextAction() {
+                public Object run(Context cx) {
+                    // loop through the prototype's code elements and evaluate them
+                    Iterator code = prototype.getCodeResources();
+                    while (code.hasNext()) {
+                        evaluate(cx, type, (Resource) code.next());
+                    }
+                    return null;
                 }
-                return null;
-            }
-        });
-        type.commitCompilation();
-        type.isReady = true;
+            });
+            type.commitCompilation();
+        } finally {
+            // also set this if compilation failed, since it is not retried until the
+            // code changes, and every lookup would have to wait for the lock until then
+            type.isReady = true;
+        }
     }
 
     /**
@@ -486,6 +491,17 @@ public final class RhinoCore implements ScopeProvider {
                 map.put(key, type.objProto.get((String) key, type.objProto));
         }
         return map;
+    }
+
+    /**
+     *  Check whether the first compilation of a prototype has been completed.
+     *
+     *  @param protoName the name of the prototype
+     *  @return false if the prototype is unknown or has not been compiled yet
+     */
+    boolean isPrototypeReady(String protoName) {
+        TypeInfo type = (TypeInfo) prototypes.get(protoName.toLowerCase());
+        return type != null && type.isReady;
     }
 
     /**
