@@ -22,7 +22,7 @@ Packages.org.mozilla.javascript.Context.getCurrentContext()
 
 var SOURCES = ["code", "compat"];
 var KEYWORDS = ["gettext:1", "pgettext:1c,2", "ngettext:1,2", "npgettext:1c,2,3",
-      "cgettext:1,2c", "markgettext:1,1t", "markgettext:1,2c,2t"];
+      "markgettext:1,1t", "markgettext:1,2c,2t"];
 
 function fail(message) {
    java.lang.System.err.println(message);
