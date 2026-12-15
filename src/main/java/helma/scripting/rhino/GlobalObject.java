@@ -237,6 +237,44 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
         return Context.toObject(db, this);
     }
 
+    private void configureConnection(URLConnection con, Object condition, Object timeout) {
+        // do we have if-modified-since or etag headers to set?
+        if (condition != null && condition != Undefined.instance) {
+            if (condition instanceof Scriptable) {
+                Scriptable scr = (Scriptable) condition;
+                if ("Date".equals(scr.getClassName())) {
+                    Date date = new Date((long) ScriptRuntime.toNumber(scr));
+
+                    con.setIfModifiedSince(date.getTime());
+
+                    SimpleDateFormat format = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz",
+                                                               Locale.UK);
+
+                    format.setTimeZone(TimeZone.getTimeZone("GMT"));
+                    con.setRequestProperty("If-Modified-Since", format.format(date));
+                }else {
+                    con.setRequestProperty("If-None-Match", scr.toString());
+                }
+            } else {
+                con.setRequestProperty("If-None-Match", condition.toString());
+            }
+        }
+
+        String httpUserAgent = app.getProperty("httpUserAgent");
+
+        if (httpUserAgent != null) {
+            con.setRequestProperty("User-Agent", httpUserAgent);
+        }
+
+        if (timeout != null && timeout != Undefined.instance) {
+            int time = ScriptRuntime.toInt32(timeout);
+            con.setConnectTimeout(time);
+            con.setReadTimeout(time);
+        }
+
+        con.setAllowUserInteraction(false);
+    }
+
     /**
      * Retrieve a Document from the specified URL.
      *
@@ -253,44 +291,34 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
         }
 
         try {
+            boolean allowInternal = "true".equalsIgnoreCase(app.getProperty("allowInternalUrls"));
             URL url = new URL(location);
-            URLConnection con = url.openConnection();
+            URLConnection con = null;
 
-            // do we have if-modified-since or etag headers to set?
-            if (condition != null && condition != Undefined.instance) {
-                if (condition instanceof Scriptable) {
-                    Scriptable scr = (Scriptable) condition;
-                    if ("Date".equals(scr.getClassName())) {
-                        Date date = new Date((long) ScriptRuntime.toNumber(scr));
+            // Follow redirects manually, so that every hop is checked
+            for (int hops = 0; ; hops++) {
+                con = helma.util.UrlGuard.open(url, null, allowInternal);
+                configureConnection(con, condition, timeout);
 
-                        con.setIfModifiedSince(date.getTime());
-
-                        SimpleDateFormat format = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz",
-                                                                   Locale.UK);
-
-                        format.setTimeZone(TimeZone.getTimeZone("GMT"));
-                        con.setRequestProperty("If-Modified-Since", format.format(date));
-                    }else {
-                        con.setRequestProperty("If-None-Match", scr.toString());
-                    }
-                } else {
-                    con.setRequestProperty("If-None-Match", condition.toString());
+                if (!(con instanceof HttpURLConnection) || allowInternal) {
+                    break;
                 }
+
+                HttpURLConnection http = (HttpURLConnection) con;
+                http.setInstanceFollowRedirects(false);
+                int status = http.getResponseCode();
+                String next = http.getHeaderField("Location");
+
+                if (status < 300 || status >= 400 || status == 304 || next == null) {
+                    break;
+                }
+
+                if (hops >= 5) {
+                    throw new IOException("Too many redirects");
+                }
+
+                url = new URL(url, next);
             }
-
-            String httpUserAgent = app.getProperty("httpUserAgent");
-
-            if (httpUserAgent != null) {
-                con.setRequestProperty("User-Agent", httpUserAgent);
-            }
-
-            if (timeout != null && timeout != Undefined.instance) {
-                int time = ScriptRuntime.toInt32(timeout);
-                con.setConnectTimeout(time);
-                con.setReadTimeout(time);
-            }
-
-            con.setAllowUserInteraction(false);
 
             String filename = url.getFile();
             String contentType = con.getContentType();

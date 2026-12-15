@@ -1,0 +1,206 @@
+package helma.util;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.Proxy;
+import java.net.Socket;
+import java.net.URL;
+import java.net.URLConnection;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLSocketFactory;
+
+/**
+ * Guards server-side requests against SSRF: only http(s) URLs pointing to public hosts
+ * are allowed, unless an application opts out with <code>allowInternalUrls = true</code>.
+ */
+public final class UrlGuard {
+    private UrlGuard() {}
+
+    /**
+     * Throws an exception unless the server may request the given URL.
+     *
+     * @param url the URL about to be requested
+     * @param allowInternal true to skip all checks (opt-out)
+     */
+    public static void check(URL url, boolean allowInternal) throws IOException {
+        resolve(url, allowInternal);
+    }
+
+    /**
+     * Resolves the host of a URL once and returns an address to connect to, or throws an
+     * exception if the URL must not be requested.
+     */
+    private static InetAddress resolve(URL url, boolean allowInternal) throws IOException {
+        if (allowInternal) {
+            return null;
+        }
+
+        String protocol = url.getProtocol().toLowerCase();
+
+        if (!protocol.equals("http") && !protocol.equals("https")) {
+            throw new IOException("Refused to request URL with scheme " + protocol);
+        }
+
+        InetAddress[] addresses = InetAddress.getAllByName(url.getHost());
+
+        for (InetAddress address : addresses) {
+            if (!isPublic(address)) {
+                throw new IOException("Refused to request non-public host " + url.getHost());
+            }
+        }
+
+        return addresses[0];
+    }
+
+    /**
+     * Opens a connection to a URL after checking it, defending against DNS rebinding:
+     * <code>http</code> connections go to the validated address with the original Host header,
+     * for <code>https</code> the address actually connected to is checked before anything is sent.
+     * Connections through a proxy are refused, because the proxy resolves the host again.
+     * Pinning <code>http</code> requires the JVM option
+     * <code>-Dsun.net.http.allowRestrictedHeaders=true</code> (to send the Host header).
+     *
+     * @param url the URL to request
+     * @param proxy the proxy to use or null
+     * @param allowInternal true to skip all checks (opt-out)
+     */
+    public static URLConnection open(URL url, Proxy proxy, boolean allowInternal) throws IOException {
+        InetAddress address = resolve(url, allowInternal);
+        boolean useProxy = proxy != null && proxy != Proxy.NO_PROXY;
+
+        if (address == null) {
+            return useProxy ? url.openConnection(proxy) : url.openConnection();
+        }
+
+        if (useProxy) {
+            // A proxy resolves the host itself, so the connection cannot be pinned
+            throw new IOException("Refused to request " + url.getHost() +
+                    " through a proxy, set allowInternalUrls = true to allow this");
+        }
+
+        if (url.getProtocol().equalsIgnoreCase("https")) {
+            HttpsURLConnection connection = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
+            connection.setSSLSocketFactory(new CheckingSocketFactory(
+                    (SSLSocketFactory) SSLSocketFactory.getDefault()));
+            return connection;
+        }
+
+        String ip = address.getHostAddress().replaceAll("%.*$", "");
+        URL target = new URL(url.getProtocol(), ip.indexOf(':') > -1 ? "[" + ip + "]" : ip,
+                url.getPort(), url.getFile());
+        URLConnection connection = target.openConnection(Proxy.NO_PROXY);
+        // Never include user info in the Host header
+        connection.setRequestProperty("Host",
+                url.getPort() > -1 ? url.getHost() + ":" + url.getPort() : url.getHost());
+
+        if (connection.getRequestProperty("Host") == null) {
+            // Restricted headers are not allowed (property was set too late): fail closed
+            throw new IOException("Cannot pin the connection to " + url.getHost() +
+                    ", please start the JVM with -Dsun.net.http.allowRestrictedHeaders=true" +
+                    " or set allowInternalUrls = true");
+        }
+
+        return connection;
+    }
+
+    /**
+     * Wraps the default socket factory to refuse sockets connected to non-public addresses
+     * before the TLS handshake and any request data.
+     */
+    private static class CheckingSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+
+        CheckingSocketFactory(SSLSocketFactory delegate) {
+            this.delegate = delegate;
+        }
+
+        private Socket verify(Socket socket) throws IOException {
+            if (!isPublic(socket.getInetAddress())) {
+                socket.close();
+                throw new IOException("Refused to request non-public host " + socket.getInetAddress());
+            }
+            return socket;
+        }
+
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return delegate.createSocket(verify(s), host, port, autoClose);
+        }
+
+        public Socket createSocket(String host, int port) throws IOException {
+            return delegate.createSocket(verify(new Socket(host, port)), host, port, true);
+        }
+
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            return delegate.createSocket(verify(new Socket(host, port, localHost, localPort)), host, port, true);
+        }
+
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            return delegate.createSocket(verify(new Socket(host, port)), host.getHostName(), port, true);
+        }
+
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            return delegate.createSocket(verify(new Socket(address, port, localAddress, localPort)),
+                    address.getHostName(), port, true);
+        }
+
+        public String[] getDefaultCipherSuites() {
+            return delegate.getDefaultCipherSuites();
+        }
+
+        public String[] getSupportedCipherSuites() {
+            return delegate.getSupportedCipherSuites();
+        }
+    }
+
+    /**
+     * Returns true if the address is neither a loopback, private, link-local, multicast
+     * nor any other special-purpose address.
+     */
+    public static boolean isPublic(InetAddress address) {
+        if (address.isLoopbackAddress() || address.isAnyLocalAddress() ||
+                address.isLinkLocalAddress() || address.isSiteLocalAddress() ||
+                address.isMulticastAddress()) {
+            return false;
+        }
+
+        byte[] raw = address.getAddress();
+        int[] b = new int[raw.length];
+
+        for (int i = 0; i < raw.length; i++) {
+            b[i] = raw[i] & 0xff;
+        }
+
+        if (b.length == 4) {
+            return !(b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224 ||
+                    (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
+                    (b[0] == 169 && b[1] == 254) ||
+                    (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+                    (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2)) ||
+                    (b[0] == 192 && b[1] == 168) ||
+                    (b[0] == 198 && (b[1] == 18 || b[1] == 19)) ||
+                    (b[0] == 198 && b[1] == 51 && b[2] == 100) ||
+                    (b[0] == 203 && b[1] == 0 && b[2] == 113));
+        }
+
+        // IPv6: only global unicast (2000::/3) minus special-purpose ranges
+        if ((b[0] & 0xe0) != 0x20) {
+            return false;
+        }
+
+        if (b[0] == 0x20 && b[1] == 0x01 && (b[2] < 0x02 || (b[2] == 0x0d && b[3] == 0xb8))) {
+            return false; // 2001::/23 and 2001:db8::/32
+        }
+
+        if (b[0] == 0x20 && b[1] == 0x02) {
+            // 6to4: check the embedded IPv4 address
+            try {
+                byte[] embedded = {raw[2], raw[3], raw[4], raw[5]};
+                return isPublic(InetAddress.getByAddress(embedded));
+            } catch (java.net.UnknownHostException ex) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

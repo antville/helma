@@ -491,12 +491,16 @@ helma.Http = function() {
             throw new Error("'" + url + "' is not a valid URL.");
         }
 
-        var conn = proxy ? url.openConnection(proxy) : url.openConnection();
+        // Only http(s) URLs pointing to public hosts may be requested, unless the
+        // application sets allowInternalUrls = true in its app.properties
+        var allowInternal = String(getProperty("allowInternalUrls")) === "true";
+        var conn = Packages.helma.util.UrlGuard.open(url, proxy, allowInternal);
         // Note: we must call setInstanceFollowRedirects() instead of
         // static method setFollowRedirects(), as the latter will
         // set the default value for all url connections, and will not work for
         // url connections that have already been created.
-        conn.setInstanceFollowRedirects(followRedirects);
+        // If URLs are guarded, redirects are followed below to check every hop
+        conn.setInstanceFollowRedirects(allowInternal && followRedirects);
         conn.setAllowUserInteraction(false);
         conn.setRequestMethod(method);
         conn.setRequestProperty("User-Agent", userAgent);
@@ -523,6 +527,10 @@ helma.Http = function() {
         }
         // set header fields
         for (var i in headers) {
+            // Scripts must not set restricted headers (see allowRestrictedHeaders) on guarded requests
+            if (!allowInternal && /^(host|content-length|transfer-encoding|connection|expect|upgrade)$/i.test(i)) {
+                continue;
+            }
             conn.setRequestProperty(i, headers[i]);
         }
         // set cookies
@@ -544,7 +552,7 @@ helma.Http = function() {
         }
 
         var result = {
-            url: conn.getURL(),
+            url: url,
             location: conn.getHeaderField("location"),
             code: conn.getResponseCode(),
             message: conn.getResponseMessage(),
@@ -560,10 +568,44 @@ helma.Http = function() {
 
         // java.net.URLConnection does not follow redirects from http to https
         // See https://bugs.java.com/bugdatabase/view_bug.do?bug_id=4620571
-        if (followRedirects && [301, 303].contains(result.code) && result.location) {
+        var redirectCodes = allowInternal ? [301, 303] : [301, 302, 303, 307, 308];
+        if (followRedirects && redirectCodes.indexOf(result.code) > -1 && result.location) {
           currentTries += 1;
           if (currentTries >= maxTries) throw new Error('Too many redirects');
-          return this.getUrl(result.location, opt);
+          var target = new java.net.URL(url, result.location);
+          var sameOrigin = target.getProtocol() == url.getProtocol() &&
+              target.getHost().equalsIgnoreCase(url.getHost()) &&
+              target.getPort() == url.getPort();
+          if (sameOrigin) {
+              return this.getUrl(target, opt);
+          }
+
+          // Do not leak credentials or the request body to a different origin
+          var savedHeaders = headers;
+          var savedCookies = cookies;
+          var savedCredentials = credentials;
+          var savedMethod = method;
+          var savedContent = content;
+          credentials = null;
+          // Never send the request body to a different origin, so fall back to GET
+          method = "GET";
+          content = "";
+          headers = {};
+          for (var name in savedHeaders) {
+              if (!/^(authorization|cookie|proxy-authorization)$/i.test(name)) {
+                  headers[name] = savedHeaders[name];
+              }
+          }
+          cookies = null;
+          try {
+              return this.getUrl(target, opt);
+          } finally {
+              headers = savedHeaders;
+              cookies = savedCookies;
+              credentials = savedCredentials;
+              method = savedMethod;
+              content = savedContent;
+          }
         }
 
         // parse all "Set-Cookie" header fields into an array of
