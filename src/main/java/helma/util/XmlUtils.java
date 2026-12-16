@@ -53,7 +53,17 @@ public class XmlUtils {
      * @throws ParserConfigurationException ...
      */
     public static Document parseXml(Object obj)
-                             throws SAXException, IOException, 
+                             throws SAXException, IOException,
+                                    ParserConfigurationException {
+        return parseXml(obj, false, false);
+    }
+
+    /**
+     * Like {@link #parseXml(Object)}, with the URL settings of an application
+     * (see {@link UrlGuard}).
+     */
+    public static Document parseXml(Object obj, boolean allowInternal, boolean allowProxied)
+                             throws SAXException, IOException,
                                     ParserConfigurationException {
         if (domBuilderFactory == null) {
             domBuilderFactory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
@@ -63,13 +73,27 @@ public class XmlUtils {
         Document doc;
 
         if (obj instanceof String) {
+            URL url;
+
             try {
                 // first try to interpret string as URL
-                new URL(obj.toString());
-
-                doc = parser.parse(obj.toString());
+                url = new URL(obj.toString());
             } catch (MalformedURLException nourl) {
                 // if not a URL, maybe it is the XML itself
+                url = null;
+            }
+
+            if (url != null) {
+                InputStream in = UrlGuard.openStream(url, allowInternal, allowProxied);
+
+                try {
+                    InputSource source = new InputSource(in);
+                    source.setSystemId(url.toString());
+                    doc = parser.parse(source);
+                } finally {
+                    in.close();
+                }
+            } else {
                 doc = parser.parse(new InputSource(new StringReader(obj.toString())));
             }
         } else if (obj instanceof InputStream) {
@@ -95,6 +119,15 @@ public class XmlUtils {
      */
     public static HTMLDocument parseHtml(Object obj)
                               throws IOException, SAXException {
+        return parseHtml(obj, false, false);
+    }
+
+    /**
+     * Like {@link #parseHtml(Object)}, with the URL settings of an application
+     * (see {@link UrlGuard}).
+     */
+    public static HTMLDocument parseHtml(Object obj, boolean allowInternal, boolean allowProxied)
+                              throws IOException, SAXException {
         try {
             Class.forName("org.apache.html.dom.HTMLDocumentImpl");
         } catch (Throwable notfound) {
@@ -103,13 +136,26 @@ public class XmlUtils {
         }
 
         if (obj instanceof String) {
+            URL url;
+
             try {
                 // first try to interpret string as URL
-                URL url = new URL(obj.toString());
-                return getHtmlDocument(new InputStreamReader(url.openStream()));
+                url = new URL(obj.toString());
             } catch (MalformedURLException nourl) {
                 // if not a URL, maybe it is the XML itself
+                url = null;
+            }
+
+            if (url == null) {
                 return getHtmlDocument(new StringReader(obj.toString()));
+            }
+
+            InputStream in = UrlGuard.openStream(url, allowInternal, allowProxied);
+
+            try {
+                return getHtmlDocument(new InputStreamReader(in));
+            } finally {
+                in.close();
             }
         } else if (obj instanceof InputStream) {
             return getHtmlDocument(new InputStreamReader((InputStream) obj));

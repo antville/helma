@@ -95,7 +95,10 @@ helma.Image.getInfo = function(arg) {
             if (str.indexOf(":") > -1) {
                 try {
                     var url = new java.net.URL(str);
-                    inp = url.openStream();
+                    // Only public http(s) hosts, unless the application opts out
+                    inp = Packages.helma.util.UrlGuard.openStream(url,
+                            String(getProperty("allowInternalUrls")) === "true",
+                            String(getProperty("allowProxiedUrls")) === "true");
                 } catch (mux) {
                     inp = new java.io.FileInputStream(str);
                 }

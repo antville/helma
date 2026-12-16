@@ -373,7 +373,9 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
             if (p instanceof Wrapper) {
                 p = ((Wrapper) p).unwrap();
             }
-            Object doc = XmlUtils.parseXml(p);
+            Object doc = XmlUtils.parseXml(p,
+                    "true".equalsIgnoreCase(app.getProperty("allowInternalUrls")),
+                    "true".equalsIgnoreCase(app.getProperty("allowProxiedUrls")));
 
             return Context.toObject(doc, this);
         } catch (Exception x) {
@@ -393,7 +395,9 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
             if (p instanceof Wrapper) {
                 p = ((Wrapper) p).unwrap();
             }
-            Object doc = helma.util.XmlUtils.parseHtml(p);
+            Object doc = helma.util.XmlUtils.parseHtml(p,
+                    "true".equalsIgnoreCase(app.getProperty("allowInternalUrls")),
+                    "true".equalsIgnoreCase(app.getProperty("allowProxiedUrls")));
 
             return Context.toObject(doc, this);
         } catch (IOException iox) {

@@ -1,6 +1,8 @@
 package helma.util;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.ProxySelector;
@@ -170,6 +172,40 @@ public final class UrlGuard {
         }
 
         return connection;
+    }
+
+    /**
+     * Opens a stream like <code>URL.openStream()</code>, but with the checks of
+     * {@link #open(URL, Proxy, boolean, boolean)}. Redirects are followed manually, so that every
+     * hop is checked, up to the limit of the JDK (<code>http.maxRedirects</code>, 20 by default).
+     */
+    public static InputStream openStream(URL url, boolean allowInternal, boolean allowProxied)
+            throws IOException {
+        int maxRedirects = Integer.getInteger("http.maxRedirects", 20);
+
+        for (int hops = 0; ; hops++) {
+            URLConnection connection = open(url, null, allowInternal, allowProxied);
+
+            if (!(connection instanceof HttpURLConnection) || allowInternal) {
+                return connection.getInputStream();
+            }
+
+            HttpURLConnection http = (HttpURLConnection) connection;
+            http.setInstanceFollowRedirects(false);
+            int status = http.getResponseCode();
+            String next = http.getHeaderField("Location");
+
+            if (status < 300 || status >= 400 || status == 304 || next == null) {
+                return http.getInputStream();
+            }
+
+            if (hops >= maxRedirects) {
+                throw new IOException("Too many redirects");
+            }
+
+            http.disconnect();
+            url = new URL(url, next);
+        }
     }
 
     /**
