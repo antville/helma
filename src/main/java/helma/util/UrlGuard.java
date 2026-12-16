@@ -10,7 +10,10 @@ import java.net.Socket;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -23,7 +26,47 @@ public final class UrlGuard {
     private static final SSLSocketFactory SOCKET_FACTORY =
             new CheckingSocketFactory((SSLSocketFactory) SSLSocketFactory.getDefault());
 
+    /**
+     * Addresses that are treated as public although they are not, set with the JVM option
+     * <code>helma.urlguard.allowedAddresses</code> (IP addresses separated by commas or blanks,
+     * no host names). Meant for the address that the host names of the own sites resolve to
+     * inside a network, where a split-horizon DNS returns a private address for them.
+     */
+    private static final Set<InetAddress> ALLOWED_ADDRESSES =
+            parseAllowedAddresses(System.getProperty("helma.urlguard.allowedAddresses"));
+
     private UrlGuard() {}
+
+    private static Set<InetAddress> parseAllowedAddresses(String value) {
+        Set<InetAddress> addresses = new HashSet<>();
+
+        if (value == null) {
+            return addresses;
+        }
+
+        Pattern literal = Pattern.compile("[0-9a-fA-F:.]+");
+
+        for (String item : value.trim().split("[,\\s]+")) {
+            // Only IP literals are accepted, so that no name is ever resolved here
+            if (item.isEmpty() || !item.contains(".") && !item.contains(":") || !literal.matcher(item).matches()) {
+                if (!item.isEmpty()) {
+                    System.err.println("UrlGuard: ignoring invalid address '" + item +
+                            "' in helma.urlguard.allowedAddresses");
+                }
+
+                continue;
+            }
+
+            try {
+                addresses.add(InetAddress.getByName(item));
+            } catch (java.net.UnknownHostException ex) {
+                System.err.println("UrlGuard: ignoring invalid address '" + item +
+                        "' in helma.urlguard.allowedAddresses");
+            }
+        }
+
+        return addresses;
+    }
 
     /**
      * Throws an exception unless the server may request the given URL.
@@ -259,9 +302,14 @@ public final class UrlGuard {
 
     /**
      * Returns true if the address is neither a loopback, private, link-local, multicast
-     * nor any other special-purpose address.
+     * nor any other special-purpose address, or if it is listed in the JVM option
+     * <code>helma.urlguard.allowedAddresses</code>.
      */
     public static boolean isPublic(InetAddress address) {
+        if (ALLOWED_ADDRESSES.contains(address)) {
+            return true;
+        }
+
         if (address.isLoopbackAddress() || address.isAnyLocalAddress() ||
                 address.isLinkLocalAddress() || address.isSiteLocalAddress() ||
                 address.isMulticastAddress()) {

@@ -38,6 +38,8 @@ Helma is built with [Gradle](https://gradle.org), the build task depends on the 
 | `allowInternalUrls` | `false` | Set to `true` to request any URL, including internal hosts and `file:` URLs. |
 | `allowProxiedUrls` | `false` | Set to `true` to allow requests through a proxy (explicit or configured with `http.proxyHost` etc.). A proxy resolves host names itself, so such requests cannot be pinned to the checked address: only the scheme and the hosts that can be resolved locally are checked, and the operator of the proxy owns the egress policy. |
 
+Some networks answer the host names of their own sites with a private address (a split-horizon DNS, for example). Requests to those sites would be refused, so the JVM option `-Dhelma.urlguard.allowedAddresses=172.17.30.0` treats the listed IP addresses (separated by commas or blanks, no host names) as public. List only the address of a front proxy that applies the same rules to these requests as to any visitor: whatever answers on it is reachable by users who can enter URLs.
+
 To defend against DNS rebinding, `http` requests are pinned to the checked address, which needs the JVM option `-Dsun.net.http.allowRestrictedHeaders=true`. The Gradle start script sets it; if you start Helma differently, add it yourself. Without it, such requests fail with an explicit error.
 
 ## Development
