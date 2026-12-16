@@ -70,6 +70,8 @@ public class XmlUtils {
         }
 
         DocumentBuilder parser = domBuilderFactory.newDocumentBuilder();
+        // External entities and DTDs are requested through the guard, too
+        parser.setEntityResolver(new GuardedEntityResolver(allowInternal, allowProxied));
         Document doc;
 
         if (obj instanceof String) {

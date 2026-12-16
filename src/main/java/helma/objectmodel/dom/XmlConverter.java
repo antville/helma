@@ -147,7 +147,14 @@ public class XmlConverter implements XmlConstants {
      */
     public INode convert(URL url, INode helmaNode, boolean allowInternal, boolean allowProxied)
                   throws RuntimeException, IOException, MalformedURLException {
-        return convert(helma.util.UrlGuard.openStream(url, allowInternal, allowProxied), helmaNode);
+        InputStream in = helma.util.UrlGuard.openStream(url, allowInternal, allowProxied);
+
+        try {
+            return convert(in, helmaNode,
+                    new helma.util.GuardedEntityResolver(allowInternal, allowProxied));
+        } finally {
+            in.close();
+        }
     }
 
     /**
@@ -162,7 +169,12 @@ public class XmlConverter implements XmlConstants {
      */
     public INode convert(InputStream in, INode helmaNode)
                   throws RuntimeException {
-        Document document = XmlUtil.parse(in);
+        return convert(in, helmaNode, helma.util.GuardedEntityResolver.STRICT);
+    }
+
+    private INode convert(InputStream in, INode helmaNode, org.xml.sax.EntityResolver resolver)
+                  throws RuntimeException {
+        Document document = XmlUtil.parse(in, resolver);
 
         if ((document != null) && (document.getDocumentElement() != null)) {
             return convert(document.getDocumentElement(), helmaNode, new HashMap());

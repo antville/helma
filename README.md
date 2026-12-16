@@ -31,7 +31,7 @@ Helma is built with [Gradle](https://gradle.org), the build task depends on the 
 
 ## Requests to URLs
 
-`getURL()`, `helma.Http`, `getXmlDocument()`, `getHtmlDocument()`, `Xml.get()` and `new helma.Image(url)` only request `http` and `https` URLs pointing to public hosts and validate every redirect. Applications can change this with these `app.properties` settings:
+`getURL()`, `helma.Http`, `getXmlDocument()`, `getHtmlDocument()`, `Xml.get()` and `new helma.Image(url)` only request `http` and `https` URLs pointing to public hosts and validate every redirect. External entities and DTDs of XML documents are requested through the same checks. Applications can change this with these `app.properties` settings:
 
 | Setting | Default | Effect |
 |---|---|---|
