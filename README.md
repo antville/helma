@@ -29,6 +29,17 @@ You also can directly download a [Java runtime or development kit](https://www.o
 
 Helma is built with [Gradle](https://gradle.org), the build task depends on the binaries [rsync](https://rsync.samba.org) and [npx](https://www.npmjs.com/package/npx) being installed on your system.
 
+## Requests to URLs
+
+`getURL()` and `helma.Http` only request `http` and `https` URLs pointing to public hosts and validate every redirect. Applications can change this with these `app.properties` settings:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `allowInternalUrls` | `false` | Set to `true` to request any URL, including internal hosts and `file:` URLs. |
+| `allowProxiedUrls` | `false` | Set to `true` to allow requests through a proxy (explicit or configured with `http.proxyHost` etc.). A proxy resolves host names itself, so such requests cannot be pinned to the checked address: only the scheme and the hosts that can be resolved locally are checked, and the operator of the proxy owns the egress policy. |
+
+To defend against DNS rebinding, `http` requests are pinned to the checked address, which needs the JVM option `-Dsun.net.http.allowRestrictedHeaders=true`. The Gradle start script sets it; if you start Helma differently, add it yourself. Without it, such requests fail with an explicit error.
+
 ## Development
 
 ### Additional Prerequisites

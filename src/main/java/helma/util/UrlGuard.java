@@ -114,17 +114,20 @@ public final class UrlGuard {
      * Opens a connection to a URL after checking it, defending against DNS rebinding:
      * <code>http</code> connections go to the validated address with the original Host header,
      * for <code>https</code> the address actually connected to is checked before anything is sent.
-     * Connections through a proxy (explicitly given or configured for the JVM) are not pinned,
-     * because the proxy resolves the host itself: only the scheme and the hosts that can be
-     * resolved locally are checked, the rest is up to the proxy.
+     * Connections through a proxy (explicitly given or configured for the JVM) are refused
+     * unless <code>allowProxiedUrls = true</code>. They are not pinned, because the proxy
+     * resolves the host itself: only the scheme and the hosts that can be resolved locally are
+     * checked, the rest is up to the proxy.
      * Pinning <code>http</code> requires the JVM option
      * <code>-Dsun.net.http.allowRestrictedHeaders=true</code> (to send the Host header).
      *
      * @param url the URL to request
      * @param proxy the proxy to use or null
      * @param allowInternal true to skip all checks (opt-out)
+     * @param allowProxied true to allow requests through a proxy, which cannot be pinned
      */
-    public static URLConnection open(URL url, Proxy proxy, boolean allowInternal) throws IOException {
+    public static URLConnection open(URL url, Proxy proxy, boolean allowInternal, boolean allowProxied)
+            throws IOException {
         if (allowInternal) {
             boolean useProxy = proxy != null && proxy != Proxy.NO_PROXY;
             return useProxy ? url.openConnection(proxy) : url.openConnection();
@@ -134,6 +137,11 @@ public final class UrlGuard {
         Proxy via = selectProxy(url, proxy);
 
         if (via != null) {
+            if (!allowProxied) {
+                throw new IOException("Refused to request " + url.getHost() +
+                        " through a proxy, set allowProxiedUrls = true to allow this");
+            }
+
             checkResolvable(url);
             return url.openConnection(via);
         }

@@ -292,12 +292,13 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
 
         try {
             boolean allowInternal = "true".equalsIgnoreCase(app.getProperty("allowInternalUrls"));
+            boolean allowProxied = "true".equalsIgnoreCase(app.getProperty("allowProxiedUrls"));
             URL url = new URL(location);
             URLConnection con = null;
 
             // Follow redirects manually, so that every hop is checked
             for (int hops = 0; ; hops++) {
-                con = helma.util.UrlGuard.open(url, null, allowInternal);
+                con = helma.util.UrlGuard.open(url, null, allowInternal, allowProxied);
                 configureConnection(con, condition, timeout);
 
                 if (!(con instanceof HttpURLConnection) || allowInternal) {
