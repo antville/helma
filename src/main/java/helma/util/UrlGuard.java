@@ -3,9 +3,12 @@ package helma.util;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Proxy;
+import java.net.ProxySelector;
 import java.net.Socket;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -14,6 +17,10 @@ import javax.net.ssl.SSLSocketFactory;
  * are allowed, unless an application opts out with <code>allowInternalUrls = true</code>.
  */
 public final class UrlGuard {
+    // One shared instance, because the JDK keys its connection cache on the socket factory
+    private static final SSLSocketFactory SOCKET_FACTORY =
+            new CheckingSocketFactory((SSLSocketFactory) SSLSocketFactory.getDefault());
+
     private UrlGuard() {}
 
     /**
@@ -35,12 +42,7 @@ public final class UrlGuard {
             return null;
         }
 
-        String protocol = url.getProtocol().toLowerCase();
-
-        if (!protocol.equals("http") && !protocol.equals("https")) {
-            throw new IOException("Refused to request URL with scheme " + protocol);
-        }
-
+        checkScheme(url);
         InetAddress[] addresses = InetAddress.getAllByName(url.getHost());
 
         for (InetAddress address : addresses) {
@@ -52,11 +54,69 @@ public final class UrlGuard {
         return addresses[0];
     }
 
+    private static void checkScheme(URL url) throws IOException {
+        String protocol = url.getProtocol().toLowerCase();
+
+        if (!protocol.equals("http") && !protocol.equals("https")) {
+            throw new IOException("Refused to request URL with scheme " + protocol);
+        }
+    }
+
+    /**
+     * Returns the proxy to use for a URL, or null for a direct connection. An explicitly
+     * given proxy wins, otherwise the JDK’s proxy settings (<code>http.proxyHost</code> etc.) apply.
+     */
+    private static Proxy selectProxy(URL url, Proxy proxy) throws IOException {
+        if (proxy != null) {
+            return proxy == Proxy.NO_PROXY ? null : proxy;
+        }
+
+        ProxySelector selector = ProxySelector.getDefault();
+
+        if (selector == null) {
+            return null;
+        }
+
+        try {
+            List<Proxy> proxies = selector.select(url.toURI());
+
+            if (proxies != null && !proxies.isEmpty() && proxies.get(0).type() != Proxy.Type.DIRECT) {
+                return proxies.get(0);
+            }
+        } catch (URISyntaxException ex) {
+            throw new IOException("Invalid URL " + url);
+        }
+
+        return null;
+    }
+
+    /**
+     * Partial check for requests through a proxy: a host name is resolved by the proxy and not
+     * by us, so only hosts that we can resolve ourselves (IP addresses, internal names) are checked.
+     */
+    private static void checkResolvable(URL url) throws IOException {
+        InetAddress[] addresses;
+
+        try {
+            addresses = InetAddress.getAllByName(url.getHost());
+        } catch (java.net.UnknownHostException ex) {
+            return;
+        }
+
+        for (InetAddress address : addresses) {
+            if (!isPublic(address)) {
+                throw new IOException("Refused to request non-public host " + url.getHost());
+            }
+        }
+    }
+
     /**
      * Opens a connection to a URL after checking it, defending against DNS rebinding:
      * <code>http</code> connections go to the validated address with the original Host header,
      * for <code>https</code> the address actually connected to is checked before anything is sent.
-     * Connections through a proxy are refused, because the proxy resolves the host again.
+     * Connections through a proxy (explicitly given or configured for the JVM) are not pinned,
+     * because the proxy resolves the host itself: only the scheme and the hosts that can be
+     * resolved locally are checked, the rest is up to the proxy.
      * Pinning <code>http</code> requires the JVM option
      * <code>-Dsun.net.http.allowRestrictedHeaders=true</code> (to send the Host header).
      *
@@ -65,23 +125,24 @@ public final class UrlGuard {
      * @param allowInternal true to skip all checks (opt-out)
      */
     public static URLConnection open(URL url, Proxy proxy, boolean allowInternal) throws IOException {
-        InetAddress address = resolve(url, allowInternal);
-        boolean useProxy = proxy != null && proxy != Proxy.NO_PROXY;
-
-        if (address == null) {
+        if (allowInternal) {
+            boolean useProxy = proxy != null && proxy != Proxy.NO_PROXY;
             return useProxy ? url.openConnection(proxy) : url.openConnection();
         }
 
-        if (useProxy) {
-            // A proxy resolves the host itself, so the connection cannot be pinned
-            throw new IOException("Refused to request " + url.getHost() +
-                    " through a proxy, set allowInternalUrls = true to allow this");
+        checkScheme(url);
+        Proxy via = selectProxy(url, proxy);
+
+        if (via != null) {
+            checkResolvable(url);
+            return url.openConnection(via);
         }
+
+        InetAddress address = resolve(url, false);
 
         if (url.getProtocol().equalsIgnoreCase("https")) {
             HttpsURLConnection connection = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
-            connection.setSSLSocketFactory(new CheckingSocketFactory(
-                    (SSLSocketFactory) SSLSocketFactory.getDefault()));
+            connection.setSSLSocketFactory(SOCKET_FACTORY);
             return connection;
         }
 
@@ -115,7 +176,7 @@ public final class UrlGuard {
         }
 
         private Socket verify(Socket socket) throws IOException {
-            if (!isPublic(socket.getInetAddress())) {
+            if (socket.getInetAddress() == null || !isPublic(socket.getInetAddress())) {
                 socket.close();
                 throw new IOException("Refused to request non-public host " + socket.getInetAddress());
             }

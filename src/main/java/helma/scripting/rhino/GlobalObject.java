@@ -313,10 +313,12 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
                     break;
                 }
 
-                if (hops >= 5) {
+                // Same limit as the JDK, which follows up to 20 redirects by default
+                if (hops >= Integer.getInteger("http.maxRedirects", 20)) {
                     throw new IOException("Too many redirects");
                 }
 
+                http.disconnect();
                 url = new URL(url, next);
             }
 

@@ -106,7 +106,7 @@ startScripts {
   classpath = files('../launcher.jar')
   mainClass = 'helma.main.launcher.Main'
 
-  defaultJvmOpts = [jettyLogLevel, suppressMacosDockIcon]
+  defaultJvmOpts = [jettyLogLevel, suppressMacosDockIcon, '-Dsun.net.http.allowRestrictedHeaders=true']
 
   doLast {
     // Work-around to make the classpath above work (launcher.jar is located outside of `lib` dir)
