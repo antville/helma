@@ -31,7 +31,7 @@ Helma is built with [Gradle](https://gradle.org), the build task depends on the 
 
 ## Requests to URLs
 
-`getURL()`, `helma.Http`, `getXmlDocument()`, `getHtmlDocument()`, `Xml.get()` and `new helma.Image(url)` only request `http` and `https` URLs pointing to public hosts and validate every redirect. External entities and DTDs of XML documents are requested through the same checks. Applications can change this with these `app.properties` settings:
+`getURL()`, `helma.Http`, `getXmlDocument()`, `getHtmlDocument()`, `Xml.get()`, `new Image(url)`, `Image.getInfo(url)` and `helma.Image.getInfo(url)` only request `http` and `https` URLs pointing to public hosts and validate every redirect. External entities and DTDs of XML documents (including those of `Xml.read()` and `Xml.readFromString()`) are requested through the same checks. The host of an XML-RPC client is checked before the request, but the connection is not pinned to the checked address, because the client opens it itself. Not guarded are direct uses of `java.net.URL` in application code and the command-line `ImageInfo.main()`; applications have to guard those themselves with `Packages.helma.util.UrlGuard`. Applications can change this with these `app.properties` settings:
 
 | Setting | Default | Effect |
 |---|---|---|

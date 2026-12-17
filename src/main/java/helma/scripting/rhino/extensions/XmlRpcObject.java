@@ -115,6 +115,10 @@ public class XmlRpcObject extends BaseFunction {
 
         try {
             retval = Context.getCurrentContext().newObject(core.getScope());
+            // The XML-RPC client opens the connection itself, so the host can only be checked
+            // beforehand (without pinning the address)
+            helma.util.UrlGuard.check(new java.net.URL(url),
+                    "true".equalsIgnoreCase(core.getApplication().getProperty("allowInternalUrls")));
             XmlRpcClient client = new XmlRpcClient(url);
 
             int l = args.length;

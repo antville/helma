@@ -16,7 +16,9 @@
 
 package helma.scripting.rhino.extensions;
 
+import helma.framework.core.Application;
 import helma.image.*;
+import helma.scripting.rhino.RhinoCore;
 import helma.util.MimePart;
 
 import java.awt.Image;
@@ -62,6 +64,17 @@ public class ImageObject {
         ctor.put("getInfo", ctor, new GetInfo());
     }
 
+    /**
+     * Opens a URL, but only public http(s) hosts unless the application sets
+     * <code>allowInternalUrls = true</code> in its app.properties.
+     */
+    private static InputStream openUrl(URL url) throws IOException {
+        Application app = RhinoCore.getCore().getApplication();
+        return helma.util.UrlGuard.openStream(url,
+                "true".equalsIgnoreCase(app.getProperty("allowInternalUrls")),
+                "true".equalsIgnoreCase(app.getProperty("allowProxiedUrls")));
+    }
+
     public static Object imageCtor (Context cx, Object[] args,
                 Function ctorObj, boolean inNewExpr) {
 
@@ -85,7 +98,7 @@ public class ImageObject {
                     String str = arg.toString();
                     try {
                         URL url = new URL(str);
-                        img = generator.createImage(url);
+                        img = generator.createImage(openUrl(url));
                     } catch (MalformedURLException e) {
                         // try the local file now:
                         img = generator.createImage(str);
@@ -185,7 +198,7 @@ public class ImageObject {
                     if (str.indexOf(":") > -1) {
                         try {
                             URL url = new URL(str);
-                            in = url.openStream();
+                            in = openUrl(url);
                         } catch (MalformedURLException mux) {
                             in = new FileInputStream(str);
                         }
