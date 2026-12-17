@@ -7,6 +7,7 @@ import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.Socket;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
@@ -24,7 +25,7 @@ import javax.net.ssl.SSLSocketFactory;
 public final class UrlGuard {
     // One shared instance, because the JDK keys its connection cache on the socket factory
     private static final SSLSocketFactory SOCKET_FACTORY =
-            new CheckingSocketFactory((SSLSocketFactory) SSLSocketFactory.getDefault());
+            new CheckingSocketFactory();
 
     /**
      * Addresses that are treated as public although they are not, set with the JVM option
@@ -44,11 +45,14 @@ public final class UrlGuard {
             return addresses;
         }
 
-        Pattern literal = Pattern.compile("[0-9a-fA-F:.]+");
+        // Only complete IPv4 addresses and IPv6 literals are accepted, so that no name is ever
+        // resolved here (names like "cafe.de" or short forms like "10.1" would be looked up)
+        Pattern ipv4 = Pattern.compile("((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}" +
+                "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])");
+        Pattern ipv6 = Pattern.compile("[0-9a-fA-F:.]*:[0-9a-fA-F:.]*");
 
         for (String item : value.trim().split("[,\\s]+")) {
-            // Only IP literals are accepted, so that no name is ever resolved here
-            if (item.isEmpty() || !item.contains(".") && !item.contains(":") || !literal.matcher(item).matches()) {
+            if (item.isEmpty() || !ipv4.matcher(item).matches() && !ipv6.matcher(item).matches()) {
                 if (!item.isEmpty()) {
                     System.err.println("UrlGuard: ignoring invalid address '" + item +
                             "' in helma.urlguard.allowedAddresses");
@@ -123,13 +127,16 @@ public final class UrlGuard {
         }
 
         try {
-            List<Proxy> proxies = selector.select(url.toURI());
+            // Select by scheme and host only: the full URL may contain characters that
+            // java.net.URI rejects although java.net.URL accepts them
+            List<Proxy> proxies = selector.select(
+                    new URI(url.getProtocol(), null, url.getHost(), url.getPort(), "/", null, null));
 
             if (proxies != null && !proxies.isEmpty() && proxies.get(0).type() != Proxy.Type.DIRECT) {
                 return proxies.get(0);
             }
         } catch (URISyntaxException ex) {
-            throw new IOException("Invalid URL " + url);
+            throw new IOException("Invalid host in URL " + url.getHost());
         }
 
         return null;
@@ -159,6 +166,8 @@ public final class UrlGuard {
      * Opens a connection to a URL after checking it, defending against DNS rebinding:
      * <code>http</code> connections go to the validated address with the original Host header,
      * for <code>https</code> the address actually connected to is checked before anything is sent.
+     * Redirects are not followed by the returned connection, because the JDK would not check
+     * their targets: follow them yourself (see {@link #openStream(URL, boolean, boolean)}).
      * Connections through a proxy (explicitly given or configured for the JVM) are refused
      * unless <code>allowProxiedUrls = true</code>. They are not pinned, because the proxy
      * resolves the host itself: only the scheme and the hosts that can be resolved locally are
@@ -174,8 +183,7 @@ public final class UrlGuard {
     public static URLConnection open(URL url, Proxy proxy, boolean allowInternal, boolean allowProxied)
             throws IOException {
         if (allowInternal) {
-            boolean useProxy = proxy != null && proxy != Proxy.NO_PROXY;
-            return useProxy ? url.openConnection(proxy) : url.openConnection();
+            return proxy != null ? url.openConnection(proxy) : url.openConnection();
         }
 
         checkScheme(url);
@@ -188,7 +196,7 @@ public final class UrlGuard {
             }
 
             checkResolvable(url);
-            return url.openConnection(via);
+            return noRedirects(url.openConnection(via));
         }
 
         InetAddress address = resolve(url, false);
@@ -196,7 +204,7 @@ public final class UrlGuard {
         if (url.getProtocol().equalsIgnoreCase("https")) {
             HttpsURLConnection connection = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
             connection.setSSLSocketFactory(SOCKET_FACTORY);
-            return connection;
+            return noRedirects(connection);
         }
 
         String ip = address.getHostAddress().replaceAll("%.*$", "");
@@ -212,6 +220,18 @@ public final class UrlGuard {
             throw new IOException("Cannot pin the connection to " + url.getHost() +
                     ", please start the JVM with -Dsun.net.http.allowRestrictedHeaders=true" +
                     " or set allowInternalUrls = true");
+        }
+
+        return noRedirects(connection);
+    }
+
+    /**
+     * Switches off the JDK’s own redirect following of guarded connections, which would not
+     * check the target of a redirect. Callers follow redirects themselves, hop by hop.
+     */
+    private static URLConnection noRedirects(URLConnection connection) {
+        if (connection instanceof HttpURLConnection) {
+            ((HttpURLConnection) connection).setInstanceFollowRedirects(false);
         }
 
         return connection;
@@ -256,10 +276,10 @@ public final class UrlGuard {
      * before the TLS handshake and any request data.
      */
     private static class CheckingSocketFactory extends SSLSocketFactory {
-        private final SSLSocketFactory delegate;
-
-        CheckingSocketFactory(SSLSocketFactory delegate) {
-            this.delegate = delegate;
+        // Looked up on every use, so that a default factory set by an application with
+        // HttpsURLConnection.setDefaultSSLSocketFactory() (a custom trust store, for example) still applies
+        private SSLSocketFactory delegate() {
+            return HttpsURLConnection.getDefaultSSLSocketFactory();
         }
 
         private Socket verify(Socket socket) throws IOException {
@@ -271,32 +291,32 @@ public final class UrlGuard {
         }
 
         public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
-            return delegate.createSocket(verify(s), host, port, autoClose);
+            return delegate().createSocket(verify(s), host, port, autoClose);
         }
 
         public Socket createSocket(String host, int port) throws IOException {
-            return delegate.createSocket(verify(new Socket(host, port)), host, port, true);
+            return delegate().createSocket(verify(new Socket(host, port)), host, port, true);
         }
 
         public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
-            return delegate.createSocket(verify(new Socket(host, port, localHost, localPort)), host, port, true);
+            return delegate().createSocket(verify(new Socket(host, port, localHost, localPort)), host, port, true);
         }
 
         public Socket createSocket(InetAddress host, int port) throws IOException {
-            return delegate.createSocket(verify(new Socket(host, port)), host.getHostName(), port, true);
+            return delegate().createSocket(verify(new Socket(host, port)), host.getHostName(), port, true);
         }
 
         public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
-            return delegate.createSocket(verify(new Socket(address, port, localAddress, localPort)),
+            return delegate().createSocket(verify(new Socket(address, port, localAddress, localPort)),
                     address.getHostName(), port, true);
         }
 
         public String[] getDefaultCipherSuites() {
-            return delegate.getDefaultCipherSuites();
+            return delegate().getDefaultCipherSuites();
         }
 
         public String[] getSupportedCipherSuites() {
-            return delegate.getSupportedCipherSuites();
+            return delegate().getSupportedCipherSuites();
         }
     }
 
@@ -329,10 +349,29 @@ public final class UrlGuard {
                     (b[0] == 169 && b[1] == 254) ||
                     (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
                     (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2)) ||
+                    (b[0] == 192 && b[1] == 88 && b[2] == 99) ||
                     (b[0] == 192 && b[1] == 168) ||
                     (b[0] == 198 && (b[1] == 18 || b[1] == 19)) ||
                     (b[0] == 198 && b[1] == 51 && b[2] == 100) ||
                     (b[0] == 203 && b[1] == 0 && b[2] == 113));
+        }
+
+        // NAT64 (64:ff9b::/96): check the embedded IPv4 address, so that hosts on IPv6-only
+        // networks that reach IPv4 sites through a NAT64 gateway keep working
+        if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b) {
+            boolean prefix = true;
+
+            for (int i = 4; i < 12; i++) {
+                prefix = prefix && b[i] == 0;
+            }
+
+            if (prefix) {
+                try {
+                    return isPublic(InetAddress.getByAddress(new byte[] {raw[12], raw[13], raw[14], raw[15]}));
+                } catch (java.net.UnknownHostException ex) {
+                    return false;
+                }
+            }
         }
 
         // IPv6: only global unicast (2000::/3) minus special-purpose ranges
