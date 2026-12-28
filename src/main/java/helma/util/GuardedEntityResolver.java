@@ -38,10 +38,8 @@ public final class GuardedEntityResolver implements EntityResolver {
             throw new IOException("Refused to load external XML entity with scheme " + protocol);
         }
 
-        InputSource source = new InputSource(
-                UrlGuard.openStream(url, allowInternal, allowProxied));
+        InputSource source = UrlGuard.openSource(url, allowInternal, allowProxied);
         source.setPublicId(publicId);
-        source.setSystemId(systemId);
         return source;
     }
 }

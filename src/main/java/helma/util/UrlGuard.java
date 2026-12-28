@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
+import org.xml.sax.InputSource;
 
 /**
  * Guards server-side requests against SSRF: only http(s) URLs pointing to public hosts
@@ -246,13 +247,25 @@ public final class UrlGuard {
      */
     public static InputStream openStream(URL url, boolean allowInternal, boolean allowProxied)
             throws IOException {
+        return openSource(url, allowInternal, allowProxied).getByteStream();
+    }
+
+    /**
+     * Like {@link #openStream(URL, boolean, boolean)}, but returns a source for XML parsers. Its
+     * system identifier is the URL after all redirects, which relative references in the document
+     * are resolved against.
+     */
+    public static InputSource openSource(URL url, boolean allowInternal, boolean allowProxied)
+            throws IOException {
         int maxRedirects = Integer.getInteger("http.maxRedirects", 20);
 
         for (int hops = 0; ; hops++) {
             URLConnection connection = open(url, null, allowInternal, allowProxied);
 
             if (!(connection instanceof HttpURLConnection) || allowInternal) {
-                return connection.getInputStream();
+                // The JDK follows redirects itself, the final URL is only known afterwards
+                InputStream in = connection.getInputStream();
+                return createSource(in, connection.getURL());
             }
 
             HttpURLConnection http = (HttpURLConnection) connection;
@@ -261,7 +274,8 @@ public final class UrlGuard {
             String next = http.getHeaderField("Location");
 
             if (status < 300 || status >= 400 || status == 304 || next == null) {
-                return http.getInputStream();
+                // Not the URL of the connection, which contains the pinned address
+                return createSource(http.getInputStream(), url);
             }
 
             if (hops >= maxRedirects) {
@@ -271,6 +285,12 @@ public final class UrlGuard {
             http.disconnect();
             url = new URL(url, next);
         }
+    }
+
+    private static InputSource createSource(InputStream in, URL url) {
+        InputSource source = new InputSource(in);
+        source.setSystemId(url.toString());
+        return source;
     }
 
     /**

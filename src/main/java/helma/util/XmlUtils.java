@@ -86,14 +86,10 @@ public class XmlUtils {
             }
 
             if (url != null) {
-                InputStream in = UrlGuard.openStream(url, allowInternal, allowProxied);
+                InputSource source = UrlGuard.openSource(url, allowInternal, allowProxied);
 
-                try {
-                    InputSource source = new InputSource(in);
-                    source.setSystemId(url.toString());
+                try (InputStream in = source.getByteStream()) {
                     doc = parser.parse(source);
-                } finally {
-                    in.close();
                 }
             } else {
                 doc = parser.parse(new InputSource(new StringReader(obj.toString())));
