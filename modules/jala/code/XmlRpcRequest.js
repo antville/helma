@@ -326,6 +326,13 @@ jala.XmlRpcRequest.prototype.execute = function(/** [arg1][, arg2][, ...] */) {
       outStream.flush();
       outStream.close();
       
+      // Redirects are not followed, so anything but 200 means that the method was not executed
+      var status = conn.getResponseCode();
+      if (status != 200) {
+         conn.disconnect();
+         throw new Error("Unexpected response " + status + " " + conn.getResponseMessage());
+      }
+
       if (conn.getContentLength() > 0) {
          var inStream = conn.getInputStream();
          if (this.debug() == true) {
