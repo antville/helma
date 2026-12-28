@@ -98,7 +98,10 @@ public class ImageObject {
                     String str = arg.toString();
                     try {
                         URL url = new URL(str);
-                        img = generator.createImage(openUrl(url));
+                        // ImageIO does not close the stream
+                        try (InputStream in = openUrl(url)) {
+                            img = generator.createImage(in);
+                        }
                     } catch (MalformedURLException e) {
                         // try the local file now:
                         img = generator.createImage(str);
