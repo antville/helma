@@ -93,14 +93,17 @@ helma.Image.getInfo = function(arg) {
             // try to interpret argument as URL if it contains a colon,
             // otherwise or if URL is malformed interpret as file name.
             if (str.indexOf(":") > -1) {
+                var url = null;
                 try {
-                    var url = new java.net.URL(str);
+                    url = new java.net.URL(str);
+                } catch (mux) {
+                    inp = new java.io.FileInputStream(str);
+                }
+                if (url) {
                     // Only public http(s) hosts, unless the application opts out
                     inp = Packages.helma.util.UrlGuard.openStream(url,
                             String(getProperty("allowInternalUrls")).toLowerCase() === "true",
                             String(getProperty("allowProxiedUrls")).toLowerCase() === "true");
-                } catch (mux) {
-                    inp = new java.io.FileInputStream(str);
                 }
             } else {
                 inp = new java.io.FileInputStream(str);
