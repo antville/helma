@@ -332,30 +332,31 @@ jala.XmlRpcRequest.prototype.execute = function(/** [arg1][, arg2][, ...] */) {
          conn.disconnect();
          throw new Error("Unexpected response " + status + " " + conn.getResponseMessage());
       }
+      if (conn.getContentLength() == 0) {
+         throw new Error("Empty response");
+      }
 
-      if (conn.getContentLength() > 0) {
-         var inStream = conn.getInputStream();
-         if (this.debug() == true) {
-            inStream = new java.io.BufferedInputStream(conn.getInputStream());
-            var outStream = new java.io.ByteArrayOutputStream();
-            var buf = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 1024);
-            var bytes;
-            while ((bytes = inStream.read(buf)) > -1) {
-                outStream.write(buf, 0, bytes);
-            }
-            result.responseXml = outStream.toString(this.getInputEncoding());
-            inStream.close();
-            // change the inStream and don't set the input encoding of
-            // the response processor, since the conversion already happened above
-            inStream = new java.io.ByteArrayInputStream(outStream.toByteArray());
+      var inStream = conn.getInputStream();
+      if (this.debug() == true) {
+         inStream = new java.io.BufferedInputStream(conn.getInputStream());
+         var outStream = new java.io.ByteArrayOutputStream();
+         var buf = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 1024);
+         var bytes;
+         while ((bytes = inStream.read(buf)) > -1) {
+             outStream.write(buf, 0, bytes);
          }
-         resProcessor.setInputEncoding(this.getInputEncoding());
-         var parsedResult = resProcessor.decodeResponse(inStream);
-         if (parsedResult instanceof java.lang.Exception) {
-            result.error = parsedResult;
-         } else {
-            result.result = jala.XmlRpcRequest.convertResult(parsedResult);
-         }
+         result.responseXml = outStream.toString(this.getInputEncoding());
+         inStream.close();
+         // change the inStream and don't set the input encoding of
+         // the response processor, since the conversion already happened above
+         inStream = new java.io.ByteArrayInputStream(outStream.toByteArray());
+      }
+      resProcessor.setInputEncoding(this.getInputEncoding());
+      var parsedResult = resProcessor.decodeResponse(inStream);
+      if (parsedResult instanceof java.lang.Exception) {
+         result.error = parsedResult;
+      } else {
+         result.result = jala.XmlRpcRequest.convertResult(parsedResult);
       }
    } catch (e) {
       result.error = "[Jala XmlRpc Request] Error executing " + this.getMethodName()
