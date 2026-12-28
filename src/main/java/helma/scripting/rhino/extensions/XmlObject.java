@@ -158,9 +158,7 @@ public class XmlObject {
         }
 
         try {
-            XmlReader reader = new XmlReader(core.app.getWrappedNodeManager(),
-                    "true".equalsIgnoreCase(core.app.getProperty("allowInternalUrls")),
-                    "true".equalsIgnoreCase(core.app.getProperty("allowProxiedUrls")));
+            XmlReader reader = new XmlReader(core.app.getWrappedNodeManager());
             INode result = reader.read(new File(file), node);
 
             return core.getNodeWrapper(result);
@@ -202,9 +200,7 @@ public class XmlObject {
         }
 
         try {
-            XmlReader reader = new XmlReader(core.app.getWrappedNodeManager(),
-                    "true".equalsIgnoreCase(core.app.getProperty("allowInternalUrls")),
-                    "true".equalsIgnoreCase(core.app.getProperty("allowProxiedUrls")));
+            XmlReader reader = new XmlReader(core.app.getWrappedNodeManager());
             INode result = reader.read(new StringReader(str), node);
 
             return core.getNodeWrapper(result);

@@ -29,8 +29,17 @@ public final class GuardedEntityResolver implements EntityResolver {
             return null;
         }
 
+        URL url = new URL(systemId);
+        String protocol = url.getProtocol();
+
+        // UrlGuard skips all checks with allowInternalUrls = true, but a document must never
+        // read local files; the setting is only meant to allow internal hosts here
+        if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
+            throw new IOException("Refused to load external XML entity with scheme " + protocol);
+        }
+
         InputSource source = new InputSource(
-                UrlGuard.openStream(new URL(systemId), allowInternal, allowProxied));
+                UrlGuard.openStream(url, allowInternal, allowProxied));
         source.setPublicId(publicId);
         source.setSystemId(systemId);
         return source;

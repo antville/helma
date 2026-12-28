@@ -18,7 +18,6 @@ package helma.objectmodel.dom;
 
 import helma.objectmodel.INode;
 import helma.objectmodel.db.WrappedNodeManager;
-import helma.util.GuardedEntityResolver;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -48,31 +47,21 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
     private StringBuffer charBuffer = null;
     boolean parsingHopObject;
     WrappedNodeManager nmgr;
-    private final GuardedEntityResolver resolver;
 
     /**
-     * Creates a new XmlReader object that only loads external entities and DTDs from public hosts.
+     * Creates a new XmlReader object.
      */
     public XmlReader(WrappedNodeManager nmgr) {
-        this(nmgr, false, false);
-    }
-
-    /**
-     * Creates a new XmlReader object that loads external entities and DTDs through
-     * {@link helma.util.UrlGuard} with the given settings of an application.
-     */
-    public XmlReader(WrappedNodeManager nmgr, boolean allowInternal, boolean allowProxied) {
         this.nmgr = nmgr;
-        this.resolver = new GuardedEntityResolver(allowInternal, allowProxied);
     }
 
     /**
-     * Resolves external entities and DTDs through the guard. The default handler returns null,
-     * which would make the parser load any system identifier itself, without any check.
+     * Refuses external entities and DTDs, regardless of the URL settings of an application:
+     * Helma’s own XML format does not need them, and a crafted document could read local files.
      */
     public InputSource resolveEntity(String publicId, String systemId)
             throws SAXException, IOException {
-        return resolver.resolveEntity(publicId, systemId);
+        throw new SAXException("Refused to load external XML entity " + systemId);
     }
 
     /**
