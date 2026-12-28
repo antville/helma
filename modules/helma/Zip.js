@@ -44,6 +44,26 @@ if (!global.helma) {
 helma.Zip = function(file) {
 
     /**
+     * Private method that returns the file a zip entry is extracted to.
+     * Entry names are untrusted input: a name like “../../evil.js” must not
+     * lead to a file outside of the destination directory.
+     * @param {String} destPath The destination path
+     * @param {java.util.zip.ZipEntry} entry The zip entry to extract
+     * @returns The canonical destination file
+     * @type java.io.File
+     * @throws {Error} If the file was outside of the destination directory
+     * @private
+     */
+    var getDestination = function(destPath, entry) {
+        var base = new java.io.File(String(destPath)).getCanonicalFile();
+        var dest = new java.io.File(base, entry.getName()).getCanonicalFile();
+        if (!dest.toPath().startsWith(base.toPath())) {
+            throw new Error("Zip entry is outside of the destination directory: " + entry.getName());
+        }
+        return dest;
+    };
+
+    /**
      * Private method that extracts the data of a single file
      * in a .zip archive. If a destination path is given it
      * writes the extracted data directly to disk using the
@@ -75,7 +95,7 @@ helma.Zip = function(file) {
             return buf;
         }
         // extract the file to the given path
-        var dest = new java.io.File(destPath, entry.getName());
+        var dest = getDestination(destPath, entry);
         if (entry.isDirectory())
             dest.mkdirs();
         else if (buf) {
@@ -187,8 +207,11 @@ helma.Zip = function(file) {
         if (!entry)
             return null;
         var result = new helma.Zip.Entry(entry);
-        result.data = extractEntry(zFile, entry, destPath);
-        zFile.close();
+        try {
+            result.data = extractEntry(zFile, entry, destPath);
+        } finally {
+            zFile.close();
+        }
         return result;
     };
 
@@ -199,23 +222,37 @@ helma.Zip = function(file) {
      * structure within the archive. If no destination path is given,
      * the resulting entry objects will contain the extracted data
      * in their property <code>data</code>.
+     * If any entry was stored outside of the destination path, an error is
+     * thrown and nothing is extracted at all.
      * @param {String} destPath An optional destination path where the
      * files in the zip archive should be stored.
      * @returns An object containing the extracted entries.
      * @type helma.Zip.Content
+     * @throws {Error} If an entry was outside of the destination path
      * @see helma.Zip.Entry
      */
     this.extractAll = function(destPath) {
         var result = new helma.Zip.Content();
         var zFile = new java.util.zip.ZipFile(file);
-        var entries = zFile.entries();
-        while (entries.hasMoreElements()) {
-            var entry = entries.nextElement();
-            var e = new helma.Zip.Entry(entry);
-            e.data = extractEntry(zFile, entry, destPath);
-            result.add(e);
+        try {
+            var entries;
+            if (destPath) {
+                // check all entries before writing the first one
+                entries = zFile.entries();
+                while (entries.hasMoreElements()) {
+                    getDestination(destPath, entries.nextElement());
+                }
+            }
+            entries = zFile.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
+                var e = new helma.Zip.Entry(entry);
+                e.data = extractEntry(zFile, entry, destPath);
+                result.add(e);
+            }
+        } finally {
+            zFile.close();
         }
-        zFile.close();
         return result;
     };
 
