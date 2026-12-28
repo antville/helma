@@ -54,11 +54,14 @@ helma.Zip = function(file) {
      * @throws {Error} If the file was outside of the destination directory
      * @private
      */
-    var getDestination = function(destPath, entry) {
+    var getDestination = function (destPath, entry) {
         var base = new java.io.File(String(destPath)).getCanonicalFile();
         var dest = new java.io.File(base, entry.getName()).getCanonicalFile();
         if (!dest.toPath().startsWith(base.toPath())) {
-            throw new Error("Zip entry is outside of the destination directory: " + entry.getName());
+            throw new Error(
+                "Zip entry is outside of the destination directory: " +
+                    entry.getName()
+            );
         }
         return dest;
     };
