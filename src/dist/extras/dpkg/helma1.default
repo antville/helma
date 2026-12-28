@@ -13,6 +13,7 @@
 #HELMA_BASE=/var/lib/helma1
 
 # Arguments to pass to the Java virtual machine (JVM).
-#JAVA_OPTS="-Djava.awt.headless=true -Xmx128M"
+# Keep allowRestrictedHeaders, Helma needs it for plain http requests.
+#JAVA_OPTS="-Djava.awt.headless=true -Dsun.net.http.allowRestrictedHeaders=true -Xmx128M"
 
 

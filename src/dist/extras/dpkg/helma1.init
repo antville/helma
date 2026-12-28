@@ -70,7 +70,7 @@ HELMA_BASE=/var/lib/$NAME
 # It also looks like the default heap size of 64M is not enough for most cases
 # so the maximum heap size is set to 128M
 if [ -z "$JAVA_OPTS" ]; then
-	JAVA_OPTS="-Djava.awt.headless=true -Xmx128M"
+	JAVA_OPTS="-Djava.awt.headless=true -Dsun.net.http.allowRestrictedHeaders=true -Xmx128M"
 fi
 
 # End of variables that can be overwritten in $DEFAULT
