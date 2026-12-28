@@ -10,7 +10,7 @@ case "$SSH_ORIGINAL_COMMAND" in
 
   restart)
     printf 'Restarting Helma… '
-    sudo /bin/systemctl restart helma
+    touch /home/helma/restart.flag
     printf '%s\n' 'done.'
     ;;
 
