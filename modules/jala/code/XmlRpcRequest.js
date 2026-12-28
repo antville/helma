@@ -295,28 +295,31 @@ jala.XmlRpcRequest.prototype.execute = function(/** [arg1][, arg2][, ...] */) {
    if (this.debug() == true) {
       result.requestXml = String(new java.lang.String(requestBytes));
    }
-   // open the connection
-   var proxy = this.getProxy();
-   var url = this.getUrl();
-   var conn = proxy ? url.openConnection(proxy) : url.openConnection();
-   conn.setAllowUserInteraction(false);
-   conn.setRequestMethod("POST");
-   conn.setRequestProperty("User-Agent", "Jala XmlRpc Client");
-   conn.setRequestProperty("Content-Type", "text/xml");
-   conn.setRequestProperty("Content-Length", requestBytes.length);
-   // set timeouts if defined and possible
-   if (parseFloat(java.lang.System.getProperty("java.specification.version"), 10) >= 1.5) {
-      conn.setConnectTimeout(this.getTimeout());
-      conn.setReadTimeout(this.getReadTimeout());
-   } else {
-      app.logger.debug("WARNING: timeouts can only be using a Java runtime >= 1.5");
-   }
-   // set authentication credentials if defined
-   if (this.getCredentials() != null) {
-      conn.setRequestProperty("Authorization", "Basic " + this.getCredentials());
-   }
-
    try {
+      // open the connection
+      var proxy = this.getProxy();
+      var url = this.getUrl();
+      // Only public http(s) hosts, unless the application opts out
+      var conn = Packages.helma.util.UrlGuard.open(url, proxy || null,
+            String(getProperty("allowInternalUrls")).toLowerCase() === "true",
+            String(getProperty("allowProxiedUrls")).toLowerCase() === "true");
+      conn.setAllowUserInteraction(false);
+      conn.setRequestMethod("POST");
+      conn.setRequestProperty("User-Agent", "Jala XmlRpc Client");
+      conn.setRequestProperty("Content-Type", "text/xml");
+      conn.setRequestProperty("Content-Length", requestBytes.length);
+      // set timeouts if defined and possible
+      if (parseFloat(java.lang.System.getProperty("java.specification.version"), 10) >= 1.5) {
+         conn.setConnectTimeout(this.getTimeout());
+         conn.setReadTimeout(this.getReadTimeout());
+      } else {
+         app.logger.debug("WARNING: timeouts can only be using a Java runtime >= 1.5");
+      }
+      // set authentication credentials if defined
+      if (this.getCredentials() != null) {
+         conn.setRequestProperty("Authorization", "Basic " + this.getCredentials());
+      }
+
       conn.setDoOutput(true);
       var outStream = conn.getOutputStream();
       outStream["write(byte[])"](requestBytes);
