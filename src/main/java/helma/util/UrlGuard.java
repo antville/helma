@@ -128,9 +128,11 @@ public final class UrlGuard {
 
         try {
             // Select by scheme and host only: the full URL may contain characters that
-            // java.net.URI rejects although java.net.URL accepts them
+            // java.net.URI rejects although java.net.URL accepts them. The host is passed as
+            // authority, because URI does not accept host names with an underscore otherwise
+            String authority = url.getPort() > -1 ? url.getHost() + ":" + url.getPort() : url.getHost();
             List<Proxy> proxies = selector.select(
-                    new URI(url.getProtocol(), null, url.getHost(), url.getPort(), "/", null, null));
+                    new URI(url.getProtocol(), authority, "/", null, null));
 
             if (proxies != null && !proxies.isEmpty() && proxies.get(0).type() != Proxy.Type.DIRECT) {
                 return proxies.get(0);
