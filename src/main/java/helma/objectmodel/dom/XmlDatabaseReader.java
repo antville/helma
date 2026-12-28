@@ -17,7 +17,9 @@
 package helma.objectmodel.dom;
 
 import helma.objectmodel.db.*;
+import helma.util.GuardedEntityResolver;
 import org.xml.sax.Attributes;
+import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
@@ -51,6 +53,15 @@ public final class XmlDatabaseReader extends DefaultHandler implements XmlConsta
      */
     public XmlDatabaseReader(NodeManager nmgr) {
         this.nmgr = nmgr;
+    }
+
+    /**
+     * Resolves external entities and DTDs through the guard. The default handler returns null,
+     * which would make the parser load any system identifier itself, without any check.
+     */
+    public InputSource resolveEntity(String publicId, String systemId)
+            throws SAXException, IOException {
+        return GuardedEntityResolver.STRICT.resolveEntity(publicId, systemId);
     }
 
     /**

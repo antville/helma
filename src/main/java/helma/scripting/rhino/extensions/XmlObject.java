@@ -248,7 +248,9 @@ public class XmlObject {
 
             INode node = new Node(null, null,
                     core.getApplication().getWrappedNodeManager());
-            INode result = converter.convert(url, node);
+            INode result = converter.convert(url, node,
+                    "true".equalsIgnoreCase(core.getApplication().getProperty("allowInternalUrls")),
+                    "true".equalsIgnoreCase(core.getApplication().getProperty("allowProxiedUrls")));
 
             return core.getNodeWrapper(result);
         } catch (NoClassDefFoundError e) {

@@ -292,12 +292,13 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
 
         try {
             boolean allowInternal = "true".equalsIgnoreCase(app.getProperty("allowInternalUrls"));
+            boolean allowProxied = "true".equalsIgnoreCase(app.getProperty("allowProxiedUrls"));
             URL url = new URL(location);
             URLConnection con = null;
 
             // Follow redirects manually, so that every hop is checked
             for (int hops = 0; ; hops++) {
-                con = helma.util.UrlGuard.open(url, null, allowInternal);
+                con = helma.util.UrlGuard.open(url, null, allowInternal, allowProxied);
                 configureConnection(con, condition, timeout);
 
                 if (!(con instanceof HttpURLConnection) || allowInternal) {
@@ -313,10 +314,12 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
                     break;
                 }
 
-                if (hops >= 5) {
+                // Same limit as the JDK, which follows up to 20 redirects by default
+                if (hops >= Integer.getInteger("http.maxRedirects", 20)) {
                     throw new IOException("Too many redirects");
                 }
 
+                http.disconnect();
                 url = new URL(url, next);
             }
 
@@ -370,7 +373,9 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
             if (p instanceof Wrapper) {
                 p = ((Wrapper) p).unwrap();
             }
-            Object doc = XmlUtils.parseXml(p);
+            Object doc = XmlUtils.parseXml(p,
+                    "true".equalsIgnoreCase(app.getProperty("allowInternalUrls")),
+                    "true".equalsIgnoreCase(app.getProperty("allowProxiedUrls")));
 
             return Context.toObject(doc, this);
         } catch (Exception x) {
@@ -390,7 +395,9 @@ public class GlobalObject extends ImporterTopLevel implements PropertyRecorder {
             if (p instanceof Wrapper) {
                 p = ((Wrapper) p).unwrap();
             }
-            Object doc = helma.util.XmlUtils.parseHtml(p);
+            Object doc = helma.util.XmlUtils.parseHtml(p,
+                    "true".equalsIgnoreCase(app.getProperty("allowInternalUrls")),
+                    "true".equalsIgnoreCase(app.getProperty("allowProxiedUrls")));
 
             return Context.toObject(doc, this);
         } catch (IOException iox) {

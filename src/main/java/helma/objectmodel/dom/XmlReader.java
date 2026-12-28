@@ -56,6 +56,15 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
     }
 
     /**
+     * Refuses external entities and DTDs, regardless of the URL settings of an application:
+     * Helma’s own XML format does not need them, and a crafted document could read local files.
+     */
+    public InputSource resolveEntity(String publicId, String systemId)
+            throws SAXException, IOException {
+        throw new SAXException("Refused to load external XML entity " + systemId);
+    }
+
+    /**
      * main entry to read an xml-file.
      */
     public INode read(File file, INode helmaNode)

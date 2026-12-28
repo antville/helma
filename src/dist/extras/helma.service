@@ -14,6 +14,7 @@ WorkingDirectory = /home/helma
 ExecStart = /usr/bin/java -server \
   -Dfile.encoding=utf8 \
   -Djava.awt.headless=true \
+  -Dsun.net.http.allowRestrictedHeaders=true \
   -Xms1024m -Xmx2048m \
   -jar launcher.jar \
   -w 8080 -x 8081

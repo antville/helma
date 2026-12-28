@@ -28,6 +28,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import java.io.IOException;
 import java.io.InputStream;
+import org.xml.sax.EntityResolver;
 import java.util.WeakHashMap;
 
 /**
@@ -45,6 +46,8 @@ public class XmlUtil {
         } else {
             try {
                 domBuilder = domBuilderFactory.newDocumentBuilder();
+                // External entities and DTDs are requested through the guard
+                domBuilder.setEntityResolver(helma.util.GuardedEntityResolver.STRICT);
                 domBuilders.put(Thread.currentThread(), domBuilder);
 
                 return domBuilder;
@@ -75,9 +78,17 @@ public class XmlUtil {
      * @throws RuntimeException ...
      */
     public static Document parse(InputStream in) throws RuntimeException {
+        return parse(in, helma.util.GuardedEntityResolver.STRICT);
+    }
+
+    /**
+     * Like {@link #parse(InputStream)}, with a resolver for external entities and DTDs.
+     */
+    public static Document parse(InputStream in, EntityResolver resolver) throws RuntimeException {
         DocumentBuilder d = getDocumentBuilder();
 
         try {
+            d.setEntityResolver(resolver);
             Document doc = d.parse(in);
 
             doc.normalize();
@@ -87,6 +98,8 @@ public class XmlUtil {
             throw new RuntimeException("Bad xml-code: " + e.toString());
         } catch (IOException f) {
             throw new RuntimeException("Could not read Xml: " + f.toString());
+        } finally {
+            d.setEntityResolver(helma.util.GuardedEntityResolver.STRICT);
         }
     }
 

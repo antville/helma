@@ -86,8 +86,17 @@ public class XmlConverter implements XmlConstants {
      */
     public INode convert(String desc, INode helmaNode)
                   throws RuntimeException {
+        return convert(desc, helmaNode, false, false);
+    }
+
+    /**
+     * Like {@link #convert(String, INode)}, with the URL settings of an application
+     * (see {@link helma.util.UrlGuard}).
+     */
+    public INode convert(String desc, INode helmaNode, boolean allowInternal, boolean allowProxied)
+                  throws RuntimeException {
         try {
-            return convert(new URL(desc), helmaNode);
+            return convert(new URL(desc), helmaNode, allowInternal, allowProxied);
         } catch (MalformedURLException notanurl) {
             try {
                 return convert(new File(desc), helmaNode);
@@ -129,7 +138,23 @@ public class XmlConverter implements XmlConstants {
      */
     public INode convert(URL url, INode helmaNode)
                   throws RuntimeException, IOException, MalformedURLException {
-        return convert(url.openConnection().getInputStream(), helmaNode);
+        return convert(url, helmaNode, false, false);
+    }
+
+    /**
+     * Like {@link #convert(URL, INode)}, with the URL settings of an application
+     * (see {@link helma.util.UrlGuard}).
+     */
+    public INode convert(URL url, INode helmaNode, boolean allowInternal, boolean allowProxied)
+                  throws RuntimeException, IOException, MalformedURLException {
+        InputStream in = helma.util.UrlGuard.openStream(url, allowInternal, allowProxied);
+
+        try {
+            return convert(in, helmaNode,
+                    new helma.util.GuardedEntityResolver(allowInternal, allowProxied));
+        } finally {
+            in.close();
+        }
     }
 
     /**
@@ -144,7 +169,12 @@ public class XmlConverter implements XmlConstants {
      */
     public INode convert(InputStream in, INode helmaNode)
                   throws RuntimeException {
-        Document document = XmlUtil.parse(in);
+        return convert(in, helmaNode, helma.util.GuardedEntityResolver.STRICT);
+    }
+
+    private INode convert(InputStream in, INode helmaNode, org.xml.sax.EntityResolver resolver)
+                  throws RuntimeException {
+        Document document = XmlUtil.parse(in, resolver);
 
         if ((document != null) && (document.getDocumentElement() != null)) {
             return convert(document.getDocumentElement(), helmaNode, new HashMap());

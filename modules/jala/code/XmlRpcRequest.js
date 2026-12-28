@@ -295,57 +295,68 @@ jala.XmlRpcRequest.prototype.execute = function(/** [arg1][, arg2][, ...] */) {
    if (this.debug() == true) {
       result.requestXml = String(new java.lang.String(requestBytes));
    }
-   // open the connection
-   var proxy = this.getProxy();
-   var url = this.getUrl();
-   var conn = proxy ? url.openConnection(proxy) : url.openConnection();
-   conn.setAllowUserInteraction(false);
-   conn.setRequestMethod("POST");
-   conn.setRequestProperty("User-Agent", "Jala XmlRpc Client");
-   conn.setRequestProperty("Content-Type", "text/xml");
-   conn.setRequestProperty("Content-Length", requestBytes.length);
-   // set timeouts if defined and possible
-   if (parseFloat(java.lang.System.getProperty("java.specification.version"), 10) >= 1.5) {
-      conn.setConnectTimeout(this.getTimeout());
-      conn.setReadTimeout(this.getReadTimeout());
-   } else {
-      app.logger.debug("WARNING: timeouts can only be using a Java runtime >= 1.5");
-   }
-   // set authentication credentials if defined
-   if (this.getCredentials() != null) {
-      conn.setRequestProperty("Authorization", "Basic " + this.getCredentials());
-   }
-
    try {
+      // open the connection
+      var proxy = this.getProxy();
+      var url = this.getUrl();
+      // Only public http(s) hosts, unless the application opts out
+      var conn = Packages.helma.util.UrlGuard.open(url, proxy || null,
+            String(getProperty("allowInternalUrls")).toLowerCase() === "true",
+            String(getProperty("allowProxiedUrls")).toLowerCase() === "true");
+      conn.setAllowUserInteraction(false);
+      conn.setRequestMethod("POST");
+      conn.setRequestProperty("User-Agent", "Jala XmlRpc Client");
+      conn.setRequestProperty("Content-Type", "text/xml");
+      conn.setRequestProperty("Content-Length", requestBytes.length);
+      // set timeouts if defined and possible
+      if (parseFloat(java.lang.System.getProperty("java.specification.version"), 10) >= 1.5) {
+         conn.setConnectTimeout(this.getTimeout());
+         conn.setReadTimeout(this.getReadTimeout());
+      } else {
+         app.logger.debug("WARNING: timeouts can only be using a Java runtime >= 1.5");
+      }
+      // set authentication credentials if defined
+      if (this.getCredentials() != null) {
+         conn.setRequestProperty("Authorization", "Basic " + this.getCredentials());
+      }
+
       conn.setDoOutput(true);
       var outStream = conn.getOutputStream();
       outStream["write(byte[])"](requestBytes);
       outStream.flush();
       outStream.close();
       
-      if (conn.getContentLength() > 0) {
-         var inStream = conn.getInputStream();
-         if (this.debug() == true) {
-            inStream = new java.io.BufferedInputStream(conn.getInputStream());
-            var outStream = new java.io.ByteArrayOutputStream();
-            var buf = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 1024);
-            var bytes;
-            while ((bytes = inStream.read(buf)) > -1) {
-                outStream.write(buf, 0, bytes);
-            }
-            result.responseXml = outStream.toString(this.getInputEncoding());
-            inStream.close();
-            // change the inStream and don't set the input encoding of
-            // the response processor, since the conversion already happened above
-            inStream = new java.io.ByteArrayInputStream(outStream.toByteArray());
+      // Redirects are not followed, so anything but 200 means that the method was not executed
+      var status = conn.getResponseCode();
+      if (status != 200) {
+         conn.disconnect();
+         throw new Error("Unexpected response " + status + " " + conn.getResponseMessage());
+      }
+      if (conn.getContentLength() == 0) {
+         throw new Error("Empty response");
+      }
+
+      var inStream = conn.getInputStream();
+      if (this.debug() == true) {
+         inStream = new java.io.BufferedInputStream(conn.getInputStream());
+         var outStream = new java.io.ByteArrayOutputStream();
+         var buf = java.lang.reflect.Array.newInstance(java.lang.Byte.TYPE, 1024);
+         var bytes;
+         while ((bytes = inStream.read(buf)) > -1) {
+             outStream.write(buf, 0, bytes);
          }
-         resProcessor.setInputEncoding(this.getInputEncoding());
-         var parsedResult = resProcessor.decodeResponse(inStream);
-         if (parsedResult instanceof java.lang.Exception) {
-            result.error = parsedResult;
-         } else {
-            result.result = jala.XmlRpcRequest.convertResult(parsedResult);
-         }
+         result.responseXml = outStream.toString(this.getInputEncoding());
+         inStream.close();
+         // change the inStream and don't set the input encoding of
+         // the response processor, since the conversion already happened above
+         inStream = new java.io.ByteArrayInputStream(outStream.toByteArray());
+      }
+      resProcessor.setInputEncoding(this.getInputEncoding());
+      var parsedResult = resProcessor.decodeResponse(inStream);
+      if (parsedResult instanceof java.lang.Exception) {
+         result.error = parsedResult;
+      } else {
+         result.result = jala.XmlRpcRequest.convertResult(parsedResult);
       }
    } catch (e) {
       result.error = "[Jala XmlRpc Request] Error executing " + this.getMethodName()

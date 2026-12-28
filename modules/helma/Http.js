@@ -493,8 +493,9 @@ helma.Http = function() {
 
         // Only http(s) URLs pointing to public hosts may be requested, unless the
         // application sets allowInternalUrls = true in its app.properties
-        var allowInternal = String(getProperty("allowInternalUrls")) === "true";
-        var conn = Packages.helma.util.UrlGuard.open(url, proxy, allowInternal);
+        var allowInternal = String(getProperty("allowInternalUrls")).toLowerCase() === "true";
+        var allowProxied = String(getProperty("allowProxiedUrls")).toLowerCase() === "true";
+        var conn = Packages.helma.util.UrlGuard.open(url, proxy, allowInternal, allowProxied);
         // Note: we must call setInstanceFollowRedirects() instead of
         // static method setFollowRedirects(), as the latter will
         // set the default value for all url connections, and will not work for
