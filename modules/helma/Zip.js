@@ -180,11 +180,14 @@ helma.Zip = function(file) {
     this.list = function() {
         var result = new helma.Zip.Content();
         var zFile = new java.util.zip.ZipFile(file);
-        var entries = zFile.entries();
-        while (entries.hasMoreElements()) {
-            result.add(new helma.Zip.Entry(entries.nextElement()));
+        try {
+            var entries = zFile.entries();
+            while (entries.hasMoreElements()) {
+                result.add(new helma.Zip.Entry(entries.nextElement()));
+            }
+        } finally {
+            zFile.close();
         }
-        zFile.close();
         return result;
     };
 
@@ -203,16 +206,17 @@ helma.Zip = function(file) {
      */
     this.extract = function(name, destPath) {
         var zFile = new java.util.zip.ZipFile(file);
-        var entry = zFile.getEntry(name);
-        if (!entry)
-            return null;
-        var result = new helma.Zip.Entry(entry);
         try {
+            var entry = zFile.getEntry(name);
+            if (!entry) {
+                return null;
+            }
+            var result = new helma.Zip.Entry(entry);
             result.data = extractEntry(zFile, entry, destPath);
+            return result;
         } finally {
             zFile.close();
         }
-        return result;
     };
 
     /**
