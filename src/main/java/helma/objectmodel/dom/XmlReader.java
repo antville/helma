@@ -203,11 +203,12 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
             String key = idref + "-" + prototyperef;
             INode n = (INode) convertedNodes.get(key);
 
-            // if not a reference to a node we already read, try to
-            // resolve against the NodeManager.
-            if (n == null) {
-                n = nmgr.getNode(idref, nmgr.getDbMapping(prototyperef));
-            }
+            // References are resolved only against nodes parsed from the same
+            // document. We deliberately do NOT fall back to the NodeManager:
+            // XmlReader only ever parses untrusted, application-level input
+            // (via the scriptable Xml.read), so resolving an idref against the
+            // live database would let crafted XML pull any existing object
+            // into the parsed tree. An unresolved reference is dropped.
 
             if (n != null) {
                 if ("hop:child".equals(qName)) {
