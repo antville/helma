@@ -17,7 +17,11 @@ case "$SSH_ORIGINAL_COMMAND" in
   commit\ *)
     set -- $SSH_ORIGINAL_COMMAND
     shift
-    git add --all
+    # Leave out everything Helma can write to (see ReadWritePaths in helma.service.d/override.conf):
+    # Git runs commands from the configuration of nested repositories
+    git add --all -- . ':(exclude)log' ':(exclude)db' ':(exclude)apps/antville/jobs' \
+      ':(exclude)apps/antville/static/sites' ':(exclude)apps/antville/static/export' \
+      ':(exclude)apps/antville/static/domains.map'
     git diff --cached --quiet || git commit --message "$*"
     ;;
 
