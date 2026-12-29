@@ -10,8 +10,8 @@ case "$SSH_ORIGINAL_COMMAND" in
 
   restart)
     printf 'Restarting Helma… '
-    sudo /bin/systemctl restart helma
-    printf '%s\n' 'done.'
+    # Do not start Helma if it was stopped on purpose
+    sudo /bin/systemctl try-restart helma && printf '%s\n' 'done.'
     ;;
 
   commit\ *)
