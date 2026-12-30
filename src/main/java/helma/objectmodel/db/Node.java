@@ -1818,6 +1818,37 @@ public final class Node implements INode {
     }
 
     /**
+     * Sets a property to the value of another one. If that value is marked as
+     * literal, the copy is marked, too.
+     *
+     * @param propname the property name
+     * @param source the property to copy the value from
+     */
+    void copyValue(String propname, Property source) {
+        set(propname, source.getValue(), source.getType());
+
+        if (source.isLiteral()) {
+            markAsLiteral(propname);
+        }
+    }
+
+    /**
+     * Marks the primitive value of a property as literal, so that it is never used
+     * as the ID of an existing object. This is meant for values from untrusted input.
+     *
+     * @param propname the property name
+     */
+    public void markAsLiteral(String propname) {
+        // don't call getProperty() because it would convert the value already
+        Property prop = (propMap == null) ? null
+                : (Property) propMap.get(correctPropertyName(propname.trim()));
+
+        if (prop != null) {
+            prop.markAsLiteral();
+        }
+    }
+
+    /**
      *
      *
      * @param propname ...

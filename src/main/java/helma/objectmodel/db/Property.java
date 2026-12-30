@@ -39,6 +39,9 @@ public final class Property implements IProperty, Serializable, Cloneable, Compa
     private int type;
     transient boolean dirty;
 
+    // a value which must not be used as the ID of an object, see markAsLiteral()
+    private transient Object literalValue;
+
     /**
      * Creates a new Property object.
      *
@@ -309,12 +312,30 @@ public final class Property implements IProperty, Serializable, Cloneable, Compa
     }
 
     /**
+     * Marks the current primitive value as literal: if the property turns out to
+     * be an object reference, the value is discarded instead of being used as the
+     * ID of an existing object. Setting another value removes the mark.
+     */
+    void markAsLiteral() {
+        literalValue = (type == NODE) ? null : value;
+    }
+
+    /**
+     * Checks if the current value is marked as literal.
+     */
+    boolean isLiteral() {
+        return (value != null) && (value == literalValue);
+    }
+
+    /**
      *
      *
      * @param rel the Relation
      */
     public void convertToNodeReference(Relation rel) {
-        if ((value != null) && !(value instanceof NodeHandle)) {
+        if (isLiteral()) {
+            value = null;
+        } else if ((value != null) && !(value instanceof NodeHandle)) {
             if (rel.usesPrimaryKey()) {
                 value = new NodeHandle(new DbKey(rel.otherType, value.toString()));
             } else {

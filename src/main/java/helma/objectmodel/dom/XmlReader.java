@@ -18,6 +18,7 @@ package helma.objectmodel.dom;
 
 import helma.objectmodel.INode;
 import helma.objectmodel.db.DbMapping;
+import helma.objectmodel.db.Node;
 import helma.objectmodel.db.Relation;
 import helma.objectmodel.db.WrappedNodeManager;
 import org.xml.sax.Attributes;
@@ -31,12 +32,8 @@ import javax.xml.parsers.SAXParserFactory;
 import java.io.*;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Stack;
 
 /**
@@ -48,9 +45,6 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
     private INode currentNode;
     private Stack nodeStack;
     private HashMap convertedNodes;
-
-    // names of the primitive properties read for each node without a DbMapping
-    private Map<INode, List<String>> unmappedProperties;
 
     // the number of references and values which were dropped, and the first one of them
     private int droppedCount;
@@ -122,7 +116,6 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
         rootNode = helmaNode;
         currentNode = null;
         convertedNodes = new HashMap();
-        unmappedProperties = new IdentityHashMap<INode, List<String>>();
         droppedCount = 0;
         firstDropped = null;
         nodeStack = new Stack();
@@ -237,8 +230,6 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
             }
 
             if (n != null) {
-                DbMapping previousMapping = n.getDbMapping();
-
                 if ("hop:child".equals(qName)) {
                     // add an already parsed node as child to current node
                     currentNode.addNode(n);
@@ -258,11 +249,6 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
                     } else {
                         currentNode.setNode(propName, n);
                     }
-                }
-
-                // the node may have got its mapping only now
-                if (previousMapping != n.getDbMapping()) {
-                    removeObjectProperties(n);
                 }
             }
         } else {
@@ -329,39 +315,8 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
                 // XmlWriter never writes a primitive value for an object property.
                 // It would be used as the ID of an object in the database.
                 drop(elementName, null, currentNode.getPrototype(), charValue);
-            } else if ("boolean".equals(elementType)) {
-                if ("true".equals(charValue)) {
-                    currentNode.setBoolean(elementName, true);
-                } else {
-                    currentNode.setBoolean(elementName, false);
-                }
-            } else if ("date".equals(elementType)) {
-                SimpleDateFormat format = new SimpleDateFormat(DATEFORMAT);
-
-                try {
-                    Date date = format.parse(charValue);
-
-                    currentNode.setDate(elementName, date);
-                } catch (ParseException e) {
-                    currentNode.setString(elementName, charValue);
-                }
-            } else if ("float".equals(elementType)) {
-                currentNode.setFloat(elementName, (Double.valueOf(charValue)).doubleValue());
-            } else if ("integer".equals(elementType)) {
-                currentNode.setInteger(elementName, (Long.valueOf(charValue)).longValue());
             } else {
-                currentNode.setString(elementName, charValue);
-            }
-
-            if (currentNode.getDbMapping() == null) {
-                List<String> names = unmappedProperties.get(currentNode);
-
-                if (names == null) {
-                    names = new ArrayList<String>();
-                    unmappedProperties.put(currentNode, names);
-                }
-
-                names.add(elementName);
+                setPrimitiveValue(charValue);
             }
 
             elementName = null;
@@ -377,6 +332,41 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
     }
 
     /**
+     * Sets the current property to the value which was read, according to its type.
+     */
+    private void setPrimitiveValue(String charValue) {
+        if ("boolean".equals(elementType)) {
+            if ("true".equals(charValue)) {
+                currentNode.setBoolean(elementName, true);
+            } else {
+                currentNode.setBoolean(elementName, false);
+            }
+        } else if ("date".equals(elementType)) {
+            SimpleDateFormat format = new SimpleDateFormat(DATEFORMAT);
+
+            try {
+                Date date = format.parse(charValue);
+
+                currentNode.setDate(elementName, date);
+            } catch (ParseException e) {
+                currentNode.setString(elementName, charValue);
+            }
+        } else if ("float".equals(elementType)) {
+            currentNode.setFloat(elementName, (Double.valueOf(charValue)).doubleValue());
+        } else if ("integer".equals(elementType)) {
+            currentNode.setInteger(elementName, (Long.valueOf(charValue)).longValue());
+        } else {
+            currentNode.setString(elementName, charValue);
+        }
+
+        // The mapping of the node can still change, so make sure that the value
+        // is never used as the ID of an object later on.
+        if (currentNode instanceof Node) {
+            ((Node) currentNode).markAsLiteral(elementName);
+        }
+    }
+
+    /**
      * Checks if a property refers to an object or a collection according to the
      * mapping of its node. Node.getProperty() turns a primitive value of such a
      * property into a reference to an object in the database.
@@ -386,25 +376,6 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
         Relation rel = (dbmap == null) ? null : dbmap.getExactPropertyRelation(name.trim());
 
         return rel != null && (rel.getTargetType() != null || !rel.isPrimitive());
-    }
-
-    /**
-     * Removes the primitive values which were read before the node got a mapping
-     * that declares them as object properties.
-     */
-    private void removeObjectProperties(INode node) {
-        List<String> names = unmappedProperties.remove(node);
-
-        if (names == null) {
-            return;
-        }
-
-        for (String name : names) {
-            if (isObjectProperty(node, name)) {
-                node.unset(name);
-                drop(name, null, node.getPrototype(), null);
-            }
-        }
     }
 
     /**

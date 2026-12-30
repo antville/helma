@@ -599,6 +599,11 @@ public final class NodeManager {
                     continue;
                 }
 
+                // discard literal values, they must not be stored as references
+                if (rel.isReference() && props[i].isLiteral()) {
+                    props[i].convertToNodeReference(rel);
+                }
+
                 if (comma) {
                     b.append(", ");
                 } else {
