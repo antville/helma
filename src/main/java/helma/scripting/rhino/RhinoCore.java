@@ -503,7 +503,7 @@ public final class RhinoCore implements ScopeProvider {
      */
     boolean isPrototypeReady(String protoName) {
         TypeInfo type = (TypeInfo) prototypes.get(protoName.toLowerCase());
-        return type != null && type.isReady;
+        return type != null && type.isChainReady();
     }
 
     /**
@@ -521,7 +521,7 @@ public final class RhinoCore implements ScopeProvider {
         // if type exists and hasn't been evaluated (used) yet, evaluate it now.
         // otherwise, it has already been evaluated for this request by updatePrototypes(),
         // which is called before a request is handled.
-        if ((type != null) && !type.isReady) {
+        if ((type != null) && !type.isChainReady()) {
             // wait in case another thread is compiling the prototype right now,
             // since lastUpdate is already set before compilation is finished
             synchronized (this) {
@@ -1123,6 +1123,22 @@ public final class RhinoCore implements ScopeProvider {
 
         public TypeInfo getParentType() {
             return parentType;
+        }
+
+        /**
+         *  Check whether this prototype and all its parents have been compiled.
+         *  A child can be compiled while the compilation of its parent is still
+         *  running, in which case it does not have its inherited functions yet.
+         */
+        public boolean isChainReady() {
+            TypeInfo p = this;
+            while (p != null) {
+                if (!p.isReady) {
+                    return false;
+                }
+                p = p.parentType;
+            }
+            return true;
         }
 
         public boolean hasError() {
