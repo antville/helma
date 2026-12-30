@@ -316,14 +316,14 @@ public final class Property implements IProperty, Serializable, Cloneable, Compa
      * be an object reference, the value is discarded instead of being used as the
      * ID of an existing object. Setting another value removes the mark.
      */
-    void markAsLiteral() {
+    public void markAsLiteral() {
         literalValue = (type == NODE) ? null : value;
     }
 
     /**
      * Checks if the current value is marked as literal.
      */
-    boolean isLiteral() {
+    public boolean isLiteral() {
         return (value != null) && (value == literalValue);
     }
 

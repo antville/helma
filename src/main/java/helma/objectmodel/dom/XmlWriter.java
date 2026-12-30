@@ -22,6 +22,7 @@ import helma.objectmodel.IProperty;
 import helma.objectmodel.INodeState;
 import helma.objectmodel.db.DbMapping;
 import helma.objectmodel.db.Node;
+import helma.objectmodel.db.Property;
 import helma.util.HtmlEncoder;
 
 import java.io.*;
@@ -42,6 +43,9 @@ public class XmlWriter extends OutputStreamWriter implements XmlConstants {
     private StringBuffer prefix = new StringBuffer();
     private SimpleDateFormat format = new SimpleDateFormat(DATEFORMAT);
     private boolean dbmode = true;
+
+    // whether to write the mark of literal values, see Property.markAsLiteral()
+    private boolean writeLiteralMarks = false;
 
     // the helma.objectmodel.INodeState of the node we're writing
     public int rootState;
@@ -147,6 +151,14 @@ public class XmlWriter extends OutputStreamWriter implements XmlConstants {
      */
     public void setMaxLevels(int levels) {
         maxLevels = levels;
+    }
+
+    /**
+     * Sets whether to write the mark of literal values. The embedded database
+     * needs it, because the mark would be lost when a node is loaded again.
+     */
+    void setWriteLiteralMarks(boolean writeLiteralMarks) {
+        this.writeLiteralMarks = writeLiteralMarks;
     }
 
     /**
@@ -343,6 +355,10 @@ public class XmlWriter extends OutputStreamWriter implements XmlConstants {
             write(" propertyname=\"");
             write(HtmlEncoder.encodeXml(propName));
             write("\"");
+        }
+
+        if (writeLiteralMarks && property instanceof Property && ((Property) property).isLiteral()) {
+            write(" literal=\"true\"");
         }
 
         switch (propType) {

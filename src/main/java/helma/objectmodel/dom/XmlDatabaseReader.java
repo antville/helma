@@ -41,6 +41,7 @@ public final class XmlDatabaseReader extends DefaultHandler implements XmlConsta
     private NodeManager nmgr = null;
     private Node currentNode;
     private String elementType = null;
+    private boolean literal = false;
     private String elementName = null;
     private StringBuffer charBuffer = null;
     Hashtable propMap = null;
@@ -165,6 +166,8 @@ public final class XmlDatabaseReader extends DefaultHandler implements XmlConsta
                 elementType = "string";
             }
 
+            literal = "true".equals(atts.getValue("literal"));
+
             // property name may be encoded as "propertyname" attribute,
             // otherwise it is the element name
             elementName = atts.getValue("propertyname");
@@ -241,6 +244,10 @@ public final class XmlDatabaseReader extends DefaultHandler implements XmlConsta
                 prop.setIntegerValue((Long.valueOf(charValue)).longValue());
             } else {
                 prop.setStringValue(charValue);
+            }
+
+            if (literal) {
+                prop.markAsLiteral();
             }
 
             if (propMap == null) {
