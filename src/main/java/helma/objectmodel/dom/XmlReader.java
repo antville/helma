@@ -17,6 +17,8 @@
 package helma.objectmodel.dom;
 
 import helma.objectmodel.INode;
+import helma.objectmodel.db.DbMapping;
+import helma.objectmodel.db.Relation;
 import helma.objectmodel.db.WrappedNodeManager;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
@@ -29,8 +31,12 @@ import javax.xml.parsers.SAXParserFactory;
 import java.io.*;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Stack;
 
 /**
@@ -42,6 +48,14 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
     private INode currentNode;
     private Stack nodeStack;
     private HashMap convertedNodes;
+
+    // names of the primitive properties read for each node without a DbMapping
+    private Map<INode, List<String>> unmappedProperties;
+
+    // the number of references and values which were dropped, and the first one of them
+    private int droppedCount;
+    private String firstDropped;
+
     private String elementType = null;
     private String elementName = null;
     private StringBuffer charBuffer = null;
@@ -108,10 +122,21 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
         rootNode = helmaNode;
         currentNode = null;
         convertedNodes = new HashMap();
+        unmappedProperties = new IdentityHashMap<INode, List<String>>();
+        droppedCount = 0;
+        firstDropped = null;
         nodeStack = new Stack();
         parsingHopObject = true;
 
-        parser.parse(in, this);
+        try {
+            parser.parse(in, this);
+        } finally {
+            if (droppedCount > 0) {
+                nmgr.logEvent("XmlReader: dropped " + droppedCount +
+                              " reference(s) to objects outside of the document, first: " +
+                              firstDropped);
+            }
+        }
 
         return rootNode;
     }
@@ -204,13 +229,16 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
             INode n = (INode) convertedNodes.get(key);
 
             // References are resolved only against nodes parsed from the same
-            // document. We deliberately do NOT fall back to the NodeManager:
-            // XmlReader only ever parses untrusted, application-level input
-            // (via the scriptable Xml.read), so resolving an idref against the
-            // live database would let crafted XML pull any existing object
-            // into the parsed tree. An unresolved reference is dropped.
+            // document, not against the NodeManager: the input may be untrusted
+            // (e.g. an uploaded file), and crafted XML could pull any existing
+            // object into the parsed tree. An unresolved reference is dropped.
+            if (n == null && !"hop:parent".equals(qName)) {
+                drop(qName, atts.getValue("propertyname"), prototyperef, idref);
+            }
 
             if (n != null) {
+                DbMapping previousMapping = n.getDbMapping();
+
                 if ("hop:child".equals(qName)) {
                     // add an already parsed node as child to current node
                     currentNode.addNode(n);
@@ -230,6 +258,11 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
                     } else {
                         currentNode.setNode(propName, n);
                     }
+                }
+
+                // the node may have got its mapping only now
+                if (previousMapping != n.getDbMapping()) {
+                    removeObjectProperties(n);
                 }
             }
         } else {
@@ -292,7 +325,11 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
 
             charBuffer.setLength(0);
 
-            if ("boolean".equals(elementType)) {
+            if (isObjectProperty(currentNode, elementName)) {
+                // XmlWriter never writes a primitive value for an object property.
+                // It would be used as the ID of an object in the database.
+                drop(elementName, null, currentNode.getPrototype(), charValue);
+            } else if ("boolean".equals(elementType)) {
                 if ("true".equals(charValue)) {
                     currentNode.setBoolean(elementName, true);
                 } else {
@@ -316,6 +353,17 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
                 currentNode.setString(elementName, charValue);
             }
 
+            if (currentNode.getDbMapping() == null) {
+                List<String> names = unmappedProperties.get(currentNode);
+
+                if (names == null) {
+                    names = new ArrayList<String>();
+                    unmappedProperties.put(currentNode, names);
+                }
+
+                names.add(elementName);
+            }
+
             elementName = null;
             elementType = null;
             charValue = null;
@@ -325,6 +373,51 @@ public final class XmlReader extends DefaultHandler implements XmlConstants {
             currentNode = (INode) nodeStack.pop();
         } else {
             parsingHopObject = true; // the next element end tag closes a hopobject again
+        }
+    }
+
+    /**
+     * Checks if a property refers to an object or a collection according to the
+     * mapping of its node. Node.getProperty() turns a primitive value of such a
+     * property into a reference to an object in the database.
+     */
+    private static boolean isObjectProperty(INode node, String name) {
+        DbMapping dbmap = node.getDbMapping();
+        Relation rel = (dbmap == null) ? null : dbmap.getExactPropertyRelation(name.trim());
+
+        return rel != null && (rel.getTargetType() != null || !rel.isPrimitive());
+    }
+
+    /**
+     * Removes the primitive values which were read before the node got a mapping
+     * that declares them as object properties.
+     */
+    private void removeObjectProperties(INode node) {
+        List<String> names = unmappedProperties.remove(node);
+
+        if (names == null) {
+            return;
+        }
+
+        for (String name : names) {
+            if (isObjectProperty(node, name)) {
+                node.unset(name);
+                drop(name, null, node.getPrototype(), null);
+            }
+        }
+    }
+
+    /**
+     * Counts a dropped reference or value. Only the first one is logged with its
+     * details, so that a crafted document cannot flood the log.
+     */
+    private void drop(String elementName, String propName, String prototype, String id) {
+        if (droppedCount++ == 0) {
+            String text = ((propName == null) ? elementName : propName) + " (" + prototype +
+                          ((id == null) ? "" : " " + id) + ")";
+
+            text = text.replaceAll("\\p{Cntrl}", " ");
+            firstDropped = (text.length() > 200) ? text.substring(0, 200) + "..." : text;
         }
     }
 }
