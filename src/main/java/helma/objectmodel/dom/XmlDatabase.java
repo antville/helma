@@ -324,6 +324,7 @@ public final class XmlDatabase implements IDatabase {
         }
 
         writer.setMaxLevels(1);
+        writer.setWriteLiteralMarks(true);
         writer.write(node);
         writer.close();
 
