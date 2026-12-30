@@ -530,6 +530,9 @@ public final class RhinoCore implements ScopeProvider {
 
                     if (type.needsUpdate()) {
                         evaluatePrototype(type);
+                    } else {
+                        // nothing to compile, so there is nothing to wait for
+                        type.isReady = true;
                     }
                 }
             }
