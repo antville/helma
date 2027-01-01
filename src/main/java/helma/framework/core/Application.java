@@ -34,6 +34,8 @@ import java.util.*;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 
 /**
@@ -135,6 +137,10 @@ public final class Application implements Runnable {
     protected volatile long requestCount = 0;
     protected volatile long xmlrpcCount = 0;
     protected volatile long errorCount = 0;
+
+    // macro errors which have been logged already, with the number of
+    // occurrences since they were last reported, see Skin.logMacroError()
+    final Map<String, AtomicLong> macroErrors = new ConcurrentHashMap<String, AtomicLong>();
 
     // the URL-prefix to use for links into this application
     private String baseURI;
@@ -1662,12 +1668,7 @@ public final class Application implements Runnable {
                     logError("Error in cron job execution: " + x, x);
                 }
 
-                // report macro errors which have happened again
-                try {
-                    Skin.logMacroErrorSummary(this);
-                } catch (Exception x) {
-                    logError("Error in macro error summary: " + x, x);
-                }
+                reportMacroErrors();
 
             } catch (VirtualMachineError error) {
                 logError("Error in scheduler loop: " + error, error);
@@ -1682,8 +1683,19 @@ public final class Application implements Runnable {
             }
         }
 
-        Skin.logMacroErrorSummary(this);
+        reportMacroErrors();
         logEvent("Scheduler for " + name + " exiting");
+    }
+
+    /**
+     * Report macro errors which have happened again since the last report.
+     */
+    private void reportMacroErrors() {
+        try {
+            Skin.logMacroErrorSummary(this);
+        } catch (Exception x) {
+            logError("Error in macro error summary: " + x, x);
+        }
     }
 
     /**
