@@ -35,7 +35,6 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 
 /**
@@ -138,9 +137,8 @@ public final class Application implements Runnable {
     protected volatile long xmlrpcCount = 0;
     protected volatile long errorCount = 0;
 
-    // macro errors which have been logged already, with the number of
-    // occurrences since they were last reported, see Skin.logMacroError()
-    final Map<String, AtomicLong> macroErrors = new ConcurrentHashMap<String, AtomicLong>();
+    // macro errors which have been logged already, see Skin.logMacroError()
+    final Map<String, Skin.MacroError> macroErrors = new ConcurrentHashMap<String, Skin.MacroError>();
 
     // the URL-prefix to use for links into this application
     private String baseURI;

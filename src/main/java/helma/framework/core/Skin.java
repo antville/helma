@@ -24,6 +24,8 @@ import helma.scripting.ScriptingEngine;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.io.UnsupportedEncodingException;
 import java.io.Reader;
 import java.io.InputStreamReader;
@@ -75,6 +77,16 @@ public final class Skin {
     static private final int MAX_MACRO_ERROR_LENGTH = 1000;
 
     /**
+     * A macro error which has been logged already.
+     */
+    static final class MacroError {
+        // refers to the log entry with the full message and stack trace
+        final long firstLogged = System.currentTimeMillis();
+        // occurrences since the error was last reported
+        final AtomicLong count = new AtomicLong();
+    }
+
+    /**
      * Log a macro error together with the base URL of the current request,
      * but only the first time for each combination of the two. Further
      * occurrences are only counted, see {@link #logMacroErrorSummary}.
@@ -93,7 +105,7 @@ public final class Skin {
         }
         key += suffix;
         message += suffix;
-        Map<String, AtomicLong> macroErrors = app.macroErrors;
+        Map<String, MacroError> macroErrors = app.macroErrors;
         if (macroErrors.size() >= MAX_MACRO_ERRORS) {
             synchronized (macroErrors) {
                 // another thread might have been faster
@@ -105,9 +117,9 @@ public final class Skin {
                 }
             }
         }
-        AtomicLong count = macroErrors.putIfAbsent(key, new AtomicLong());
-        if (count != null) {
-            count.incrementAndGet();
+        MacroError error = macroErrors.putIfAbsent(key, new MacroError());
+        if (error != null) {
+            error.count.incrementAndGet();
         } else if (cause != null) {
             app.logError(message, cause);
         } else {
@@ -117,15 +129,20 @@ public final class Skin {
 
     /**
      * Log how often each macro error of the given application has happened
-     * again since it was last reported. Called by the scheduler of the application.
+     * again since it was last reported, and when it was logged first, to find the
+     * entry with the stack trace. Called by the scheduler of the application.
      */
     static void logMacroErrorSummary(Application app) {
-        for (Map.Entry<String, AtomicLong> entry : app.macroErrors.entrySet()) {
-            long count = entry.getValue().getAndSet(0);
+        // same format as in the log, see helma.util.Logger
+        DateFormat format = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss");
+        for (Map.Entry<String, MacroError> entry : app.macroErrors.entrySet()) {
+            MacroError error = entry.getValue();
+            long count = error.count.getAndSet(0);
             if (count > 0) {
                 app.logError(entry.getKey() +
                         " (repeated " + count + (count == 1 ? " time" : " times") +
-                        " since the last report)");
+                        " since the last report, first logged at " +
+                        format.format(new Date(error.firstLogged)) + ")");
             }
         }
     }
